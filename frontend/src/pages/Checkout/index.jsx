@@ -6,14 +6,9 @@ import { orderService, loadRazorpay } from '../../services/orderService';
 import { toast, errMsg } from '../../components/Toast';
 import { inr } from '../../utils/format';
 
-// Exactly what the backend accepts: cod, card, upi, netbanking, wallet.
-// Everything except cod is paid through the Razorpay checkout.
 const PAYMENT_OPTIONS = [
   { value: 'cod', label: 'Cash on Delivery', hint: 'Pay when your order arrives', online: false },
-  { value: 'card', label: 'Card', hint: 'Visa, Mastercard, RuPay', online: true },
-  { value: 'upi', label: 'UPI', hint: 'Google Pay, PhonePe, Paytm', online: true },
-  { value: 'netbanking', label: 'Net Banking', hint: 'All major banks', online: true },
-  { value: 'wallet', label: 'Wallet', hint: 'Popular wallets', online: true },
+  { value: 'razorpay', label: 'Pay Online', hint: 'Choose an available method in secure Razorpay Checkout', online: true },
 ];
 
 // Turns backend errors into something a shopper can act on.
@@ -88,6 +83,7 @@ function Checkout() {
       referenceType: 'order',
       referenceId: id,
     });
+    if (payRes.data.alreadyPaid) return;
     const { key, razorpayOrderId, amount, currency } = payRes.data;
 
     const Razorpay = await loadRazorpay();

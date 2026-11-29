@@ -14,6 +14,7 @@ const workshopBookingSchema = new mongoose.Schema({
     default: 'pending'
   },
   paymentId: String,
+  razorpayOrderId: String,
   status: { 
     type: String, 
     enum: ['booked', 'confirmed', 'completed', 'cancelled'],

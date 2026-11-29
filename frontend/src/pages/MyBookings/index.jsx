@@ -83,7 +83,9 @@ function MyBookings() {
     <div className="min-h-screen bg-cream py-8">
       <div className="max-w-4xl mx-auto px-4">
         <h1 className="text-2xl font-bold text-ink mb-2">My Workshop Bookings</h1>
-        <p className="text-terracotta-dark mb-6">Pay at the venue · cancel free before the workshop date.</p>
+        <p className="text-terracotta-dark mb-6">
+          Pay online or at the venue · unpaid bookings can be cancelled before the workshop date.
+        </p>
 
         {loading && <Loading />}
         {!loading && error && (
@@ -178,7 +180,7 @@ function MyBookings() {
                     </button>
                   )}
 
-                  {!cancelled && !past && (
+                  {!cancelled && !past && booking.paymentStatus !== 'paid' && (
                     <button
                       onClick={() => cancel(booking)}
                       disabled={busyId === booking._id}
@@ -186,6 +188,11 @@ function MyBookings() {
                     >
                       {busyId === booking._id ? 'Cancelling...' : 'Cancel'}
                     </button>
+                  )}
+                  {!cancelled && !past && booking.paymentStatus === 'paid' && (
+                    <p className="w-full text-xs text-ink-soft">
+                      Paid bookings cannot be cancelled online. Contact support to request a refund.
+                    </p>
                   )}
                 </div>
               );

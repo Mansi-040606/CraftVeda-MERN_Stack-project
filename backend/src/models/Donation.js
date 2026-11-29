@@ -7,6 +7,7 @@ const donationSchema = new mongoose.Schema({
   craftType: { type: String },
   message: { type: String, maxlength: 500 },
   paymentId: String,
+  razorpayOrderId: String,
   paymentStatus: { 
     type: String, 
     enum: ['pending', 'completed', 'failed', 'refunded'],

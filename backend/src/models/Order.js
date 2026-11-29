@@ -26,7 +26,7 @@ const orderSchema = new mongoose.Schema({
   total: { type: Number, required: true },
   paymentMethod: { 
     type: String, 
-    enum: ['cod', 'card', 'upi', 'netbanking', 'wallet'],
+    enum: ['cod', 'razorpay', 'card', 'upi', 'netbanking', 'wallet'],
     default: 'cod'
   },
   paymentStatus: { 
@@ -35,6 +35,7 @@ const orderSchema = new mongoose.Schema({
     default: 'pending'
   },
   paymentId: String,
+  razorpayOrderId: String,
   orderStatus: { 
     type: String, 
     enum: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'],

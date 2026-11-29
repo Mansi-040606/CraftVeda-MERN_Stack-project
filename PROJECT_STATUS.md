@@ -96,7 +96,7 @@ CraftVeda/
 | | GET `/orders`, GET `/orders/:id`, PUT `/orders/:id/cancel` | owner | cancel restores stock |
 | Cart | GET/POST `/cart`, PUT/DELETE `/cart/:productId`, DELETE `/cart` | shopper | server-side cart |
 | Wishlist | GET `/wishlist`, POST/DELETE `/wishlist/:productId`, POST `/wishlist/:productId/move-to-cart` | shopper | |
-| Payments | POST `/payments/create-order`, POST `/payments/verify` | logged in | Razorpay (order + donation refs), HMAC verify; 500 if keys unset |
+| Payments | POST `/payments/create-order`, POST `/payments/verify` | logged in | Razorpay order/donation/workshop refs; server-side INR amount, receipt, signature, capture and idempotency checks |
 | Reviews | GET `/reviews/product/:productId`, GET `/reviews/artisan/:artisanId` | public | approved only + averages |
 | | GET `/reviews/product/:productId/can-review` | logged in | delivered-purchase rule |
 | | POST `/reviews` | logged in | verified purchase, one per user/product (partial unique index) |
@@ -182,9 +182,8 @@ E2E scripts use dedicated throwaway DBs (`craftveda_step{4,5,6,8}_test`) with ha
 ## 7. Known limitations / future work
 
 1. **Multi-artisan orders have no per-item fulfillment.** An order spans products from several artisans but carries a single `orderStatus` (no per-line artisan status, split shipments, or partial delivery).
-2. **Workshop bookings are never charged.** `workshop_bookings.paymentStatus` stays `pending`; no Razorpay flow for bookings.
-3. **Donations are record-only.** `POST /donations` creates `pending`; the public feed/total only counts `completed`, so a new donation does not appear until a payment completes — and no payment step exists for donations in the UI ("CraftVeda does not process online payments" is stated on the page). Razorpay `referenceType: 'donation'` exists in the backend but is unused by the frontend.
-4. **Razorpay test keys optional.** Without `RAZORPAY_KEY_ID/SECRET`, online payment methods return 500 "Razorpay is not configured"; **COD works fully without keys**.
+2. **Refund processing is not implemented.** Paid orders and workshop bookings cannot be cancelled in-app; refund requests need manual support and Razorpay handling.
+3. **Razorpay keys are optional.** Without `RAZORPAY_KEY_ID/SECRET`, online payments return a configuration error; **COD works fully without keys**.
 5. **No image upload UI.** `multer`/`cloudinary` are installed but not wired; product `images[]` are strings entered manually. Nodemailer (password reset e-mail) and Google OAuth are not implemented. Certificate **generation** exists only as `POST /api/certificates/generate` (no UI button) — the UI only *verifies* certificates.
 6. **Backend `npm run lint`** was `eslint src/` with eslint not installed — **fixed in Step 9** to use oxlint (same linter as the frontend).
 7. **Frontend oxlint warnings (48):** mostly `react(set-state-in-effect)` and one `Date.now()` in render — warnings only, 0 errors, exit code 0.

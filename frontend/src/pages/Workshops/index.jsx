@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Loading, ErrorState, EmptyState, Pager } from '../../components/admin/AdminShell';
 import { toast, errMsg } from '../../components/Toast';
 import { workshopService } from '../../services/workshopService';
-import ProductImage from '../../components/product/ProductImage';
+import WorkshopImage from '../../components/workshops/WorkshopImage';
 import { inr } from '../../utils/format';
 
 const LEVELS = ['beginner', 'intermediate', 'advanced', 'all'];
@@ -157,19 +157,7 @@ function Workshops() {
                 const seatsLeft = workshop.seatsLeft ?? Math.max(0, workshop.maxParticipants - workshop.currentParticipants);
                 return (
                   <div key={workshop._id} className="bg-white rounded-sm border border-ink/10 overflow-hidden hover:shadow-lg transition flex flex-col">
-                    <div className="bg-parchment h-40 flex items-center justify-center text-6xl overflow-hidden">
-                      {workshop.images?.[0] ? (
-                        <ProductImage
-                          src={workshop.images?.[0]}
-                          alt={workshop.title}
-                          frame="h-full w-full"
-                          w={640}
-                          h={400}
-                        />
-                      ) : (
-                        <span>🧵</span>
-                      )}
-                    </div>
+                    <WorkshopImage workshop={workshop} className="h-48" />
                     <div className="p-6 flex flex-col flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="font-semibold text-ink">{workshop.title}</h3>

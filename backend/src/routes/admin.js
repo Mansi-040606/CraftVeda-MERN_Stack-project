@@ -109,6 +109,9 @@ router.put('/orders/:id/status', protect, adminOnly, catchAsync(async (req, res)
   if (!order) throw new ApiError(404, 'Order not found');
 
   if (orderStatus === 'cancelled' && order.orderStatus !== 'cancelled') {
+    if (order.paymentStatus === 'paid') {
+      throw new ApiError(400, 'Paid orders cannot be cancelled without processing a refund first');
+    }
     await Promise.all(order.items.map((item) =>
       Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } })
     ));

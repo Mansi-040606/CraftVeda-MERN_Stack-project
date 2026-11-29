@@ -9,7 +9,7 @@ import ApiError from '../utils/ApiError.js';
 
 const router = express.Router();
 
-const PAYMENT_METHODS = ['cod', 'card', 'upi', 'netbanking', 'wallet'];
+const PAYMENT_METHODS = ['cod', 'razorpay', 'card', 'upi', 'netbanking', 'wallet'];
 
 const createOrderValidators = [
   body('items')
@@ -135,6 +135,9 @@ router.put('/:id/cancel', protect, catchAsync(async (req, res) => {
   if (!order) throw new ApiError(404, 'Order not found');
   if (['shipped', 'delivered', 'cancelled'].includes(order.orderStatus)) {
     throw new ApiError(400, 'Cannot cancel this order');
+  }
+  if (order.paymentStatus === 'paid') {
+    throw new ApiError(400, 'Paid orders cannot be cancelled online. Contact support to request a refund.');
   }
 
   order.orderStatus = 'cancelled';

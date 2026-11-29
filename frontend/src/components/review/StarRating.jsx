@@ -1,30 +1,51 @@
 import { useState } from 'react';
 
-// Star display (and optional interactive picker when onChange is provided).
 function StarRating({ value = 0, onChange, size = 'text-lg' }) {
   const [hovered, setHovered] = useState(0);
+  const numericValue = Math.min(5, Math.max(0, Number(value) || 0));
   const interactive = typeof onChange === 'function';
-  const shown = interactive && hovered > 0 ? hovered : value;
+  const shown = interactive && hovered > 0 ? hovered : numericValue;
+
+  if (!interactive) {
+    return (
+      <span
+        className={`relative inline-flex leading-none ${size}`}
+        role="img"
+        aria-label={`Rating: ${numericValue.toFixed(1)} out of 5`}
+      >
+        <span className="text-ink/15" aria-hidden="true">★★★★★</span>
+        <span
+          className="absolute inset-y-0 left-0 overflow-hidden whitespace-nowrap text-saffron-dark"
+          style={{ width: `${(numericValue / 5) * 100}%` }}
+          aria-hidden="true"
+        >
+          ★★★★★
+        </span>
+      </span>
+    );
+  }
 
   return (
     <span
-      className={`${size} ${interactive ? 'cursor-pointer' : ''} select-none`}
+      className={`inline-flex items-center leading-none ${size}`}
+      role="group"
+      aria-label="Your rating"
       onMouseLeave={() => setHovered(0)}
-      role={interactive ? 'radiogroup' : 'img'}
-      aria-label={`Rating: ${value} out of 5`}
     >
       {[1, 2, 3, 4, 5].map((star) => (
-        <span
+        <button
           key={star}
-          className={interactive ? 'px-0.5' : ''}
-          onClick={interactive ? () => onChange(star) : undefined}
-          onMouseEnter={interactive ? () => setHovered(star) : undefined}
-          role={interactive ? 'radio' : undefined}
-          aria-checked={interactive ? shown === star : undefined}
-          aria-label={interactive ? `${star} star${star > 1 ? 's' : ''}` : undefined}
+          type="button"
+          onClick={() => onChange(star)}
+          onMouseEnter={() => setHovered(star)}
+          aria-label={`${star} star${star === 1 ? '' : 's'}`}
+          aria-pressed={numericValue === star}
+          className={`rounded-sm px-0.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-terracotta ${
+            star <= shown ? 'text-saffron-dark' : 'text-ink/20'
+          }`}
         >
-          {star <= shown ? '★' : '☆'}
-        </span>
+          ★
+        </button>
       ))}
     </span>
   );

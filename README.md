@@ -14,10 +14,10 @@ MERN stack · role-based JWT auth · Razorpay-ready payments (COD works with zer
 - Cart and wishlist (server-side persisted), checkout with address validation
 - Sign in with **email + password or Google** (Google-created accounts get a random unusable password and can set a real one later via Forgot password)
 - **Forgot password with email OTP** — 6-digit code by email, 10-minute validity, 60-second resend cooldown, 5 codes/hour cap, single-use reset token
-- Payment: **Cash on Delivery** (no keys needed) or Card/UPI/Net Banking/Wallet via Razorpay test mode
-- Order history, order detail, order cancellation (restores stock)
+- Payment: **Cash on Delivery** (no keys needed) or available online methods through Razorpay Checkout
+- Order history, payment retry for unpaid orders, and cancellation of eligible unpaid orders
 - Reviews & ratings for purchased (delivered) products only — verified-purchase badge, "helpful" votes
-- Book workshop seats (capacity + one-booking-per-user enforced), view/cancel bookings
+- Book workshop seats (capacity + one-booking-per-user enforced), pay online, view/cancel eligible bookings
 - Donate to craft campaigns (preset or custom amount, anonymous option)
 - Apply to become an artisan and track application status
 - Verify authenticity certificates publicly at `/verify`
@@ -197,10 +197,14 @@ Seeded certificates for the `/verify` page: **`CV-SEED-0001`**, **`CV-SEED-0002`
 > server is not in production, the 6-digit code is printed to the backend console
 > so the flow can be tested locally. It is **never** logged when SMTP works.
 
-> **Razorpay keys are optional.** Leave both empty and **Cash on Delivery works end-to-end**
-> (order → status flow → cancellation → stock restore). Online payment options
-> (Card/UPI/Net Banking/Wallet) return *"Razorpay is not configured"* until you add
-> test-mode keys from the Razorpay dashboard.
+> **Razorpay keys are optional.** Leave both empty and **Cash on Delivery works end-to-end**.
+> For online checkout, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `backend/.env`
+> using Razorpay **test-mode** credentials, then restart the backend. The backend creates or
+> reuses a INR order, verifies the checkout signature against Razorpay, checks the fetched
+> payment's order/amount/currency/captured status, and captures authorized payments before
+> marking an order, donation, or workshop booking paid. Pending payments can be retried.
+> Do not use live credentials until test payments have been verified. Refund processing is
+> not implemented; paid orders/bookings cannot be cancelled from the app.
 
 ---
 
@@ -426,9 +430,10 @@ npm run build     # vite production build → frontend/dist
 | shippingCost | Number | default 0 (free over ₹500, else ₹50) |
 | tax | Number | default 0 (18% GST, rounded) |
 | total | Number | required |
-| paymentMethod | String | enum `cod` \| `card` \| `upi` \| `netbanking` \| `wallet`, default `cod` |
+| paymentMethod | String | enum `cod` \| `razorpay` \| legacy `card` \| `upi` \| `netbanking` \| `wallet`, default `cod` |
 | paymentStatus | String | enum `pending` \| `paid` \| `failed` \| `refunded`, default `pending` |
 | paymentId | String | Razorpay payment id when verified |
+| razorpayOrderId | String | Razorpay order reused for retries |
 | orderStatus | String | enum `pending` \| `confirmed` \| `processing` \| `shipped` \| `delivered` \| `cancelled`, default `pending` |
 | trackingNumber / trackingUrl | String | |
 | certificate | → Certificate | |
@@ -469,8 +474,8 @@ npm run build     # vite production build → frontend/dist
 | startTime / endTime | String | required, copied from the schedule slot |
 | participants | Number | default 1 (bounded by remaining seats) |
 | amount | Number | required — computed server-side |
-| paymentStatus | String | enum `pending` \| `paid` \| `failed` \| `refunded`, default `pending` — **never charged** |
-| paymentId | String | |
+| paymentStatus | String | enum `pending` \| `paid` \| `failed` \| `refunded`, default `pending` |
+| paymentId / razorpayOrderId | String | Razorpay payment and reusable order IDs |
 | status | String | enum `booked` \| `confirmed` \| `completed` \| `cancelled`, default `booked` |
 | joinLink | String | |
 | materialsSent | Boolean | default `false` |
@@ -504,7 +509,7 @@ npm run build     # vite production build → frontend/dist
 | campaign | → Campaign | ref declared; **no Campaign model exists** (never populated) |
 | craftType | String | |
 | message | String | max 500 |
-| paymentId | String | |
+| paymentId / razorpayOrderId | String | Razorpay payment and reusable order IDs |
 | paymentStatus | String | enum `pending` \| `completed` \| `failed` \| `refunded`, default `pending` — public feed counts `completed` only |
 | isAnonymous | Boolean | default `false` |
 | createdAt / updatedAt | Date | |
@@ -565,9 +570,8 @@ npm run build     # vite production build → frontend/dist
 ## Known limitations / future work
 
 1. **Per-item fulfillment for multi-artisan orders** — an order can contain products from several artisans, but the order has a *single* `orderStatus`; there is no per-line artisan status, split shipping or partial delivery.
-2. **Workshop payments** — bookings record `paymentStatus: pending` and never go through Razorpay; the seat is granted without charge.
-3. **Donation payments** — donations are created `pending` and the public feed totals only `completed` ones; the UI explicitly records donations without charging, and the backend's Razorpay donation path is unused by the frontend.
-4. **Razorpay is test-mode only** and optional (see Environment variables); no refunds flow even though `refunded` exists as a status.
+2. **Refund processing is not implemented.** Paid orders/bookings cannot be cancelled in-app; refund requests must be handled through support and Razorpay separately.
+3. **Razorpay keys are optional.** COD works without them; order, donation, and workshop payments need valid test or live credentials configured server-side.
 5. **Password rules are deliberately minimal** — register and reset-password both require only **min 6 characters**, so existing accounts and tests keep working. Suggested hardening (not implemented): min 8 with upper/lower/digit/symbol, a breached-password check (e.g. HaveIBeenPwned k-anonymity), and progressive lockout on repeated login failures.
 6. **Certificate generation is API-only** (`POST /api/certificates/generate`); the UI only verifies certificates.
 7. **No code-splitting** — the production bundle is a single ~775 kB chunk (Vite warns); lint reports React warnings (0 errors).

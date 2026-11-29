@@ -6,10 +6,19 @@ import { artisanApplicationService } from '../../services/artisanApplicationServ
 import { orderService } from '../../services/orderService';
 import { donationService } from '../../services/donationService';
 import { OrderStatusBadge, PaymentStatusBadge } from '../../components/order/OrderStatus';
+import ProductImage from '../../components/product/ProductImage';
 import { inr } from '../../utils/format';
 
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+const shortcuts = [
+  { title: 'Find your next favourite', detail: 'Browse handmade pieces', icon: '◇', to: '/products' },
+  { title: 'Meet the makers', detail: 'Discover artisan stories', icon: '✳', to: '/artisans' },
+  { title: 'Learn a new craft', detail: 'Explore hands-on workshops', icon: '⌁', to: '/workshops' },
+  { title: 'Track your bookings', detail: 'See upcoming sessions', icon: '↗', to: '/my-bookings' },
+  { title: 'Artisan application', detail: 'Apply or check your application status', icon: '✦', to: '/become-artisan' },
+];
 
 const CustomerDashboard = () => {
   const { user } = useAuth();
@@ -53,165 +62,244 @@ const CustomerDashboard = () => {
   }, []);
 
   const stats = [
-    { label: 'My Orders', value: ordersTotal, emoji: '📦', link: '/orders' },
-    { label: 'Wishlist', value: wishlist.length, emoji: '❤️', link: '/wishlist' },
-    { label: 'Cart Items', value: cartCount, emoji: '🛒', link: '/cart' },
+    { label: 'Orders placed', value: ordersTotal, note: 'Your purchases', icon: '□', to: '/orders' },
+    { label: 'Saved pieces', value: wishlist.length, note: 'Waiting in your wishlist', icon: '♡', to: '/wishlist' },
+    { label: 'In your cart', value: cartCount, note: 'Ready when you are', icon: '⌑', to: '/cart' },
     {
-      label: donationsAmount > 0 ? `Donations (${inr(donationsAmount)})` : 'Donations',
+      label: 'Crafts supported',
       value: donationsCount,
-      emoji: '💝',
-      link: '/donate',
+      note: donationsAmount > 0 ? `${inr(donationsAmount)} contributed` : 'Your giving journey',
+      icon: '✦',
+      to: '/donate',
     },
   ];
 
+  const applicationTone = {
+    PENDING: 'bg-saffron-soft text-saffron-dark',
+    APPROVED: 'bg-moss-soft text-moss',
+    REJECTED: 'bg-clay-red-soft text-clay-red',
+  }[applicationStatus] || 'bg-parchment text-ink-soft';
+
+  const applicationMessage = {
+    PENDING: 'Your application is being reviewed. We will update you when there is news.',
+    APPROVED: 'Your artisan profile is ready. Start sharing your craft with the community.',
+    REJECTED: 'Your application was not approved this time. You can update your details and apply again.',
+  }[applicationStatus];
+
   return (
-    <div className="min-h-screen bg-cream py-8">
-      <div className="max-w-7xl mx-auto px-4">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-2xl font-bold text-ink mb-1">Welcome, {user?.name}!</h1>
-            <p className="text-terracotta-dark">Customer Dashboard</p>
+    <div className="min-h-screen bg-cream pb-12">
+      <div className="mx-auto max-w-7xl px-4 pt-7 sm:pt-10">
+        <section className="relative isolate min-h-[310px] overflow-hidden rounded-2xl bg-ink shadow-xl shadow-ink/10 sm:min-h-[350px]">
+          <div className="absolute inset-0 md:left-[42%]">
+            <img
+              src="/images/stories/blue-pottery.jpg"
+              alt="Artisans and visitors exploring blue pottery"
+              className="h-full w-full object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-ink via-ink/65 to-transparent md:via-ink/30" />
           </div>
-          <Link
-            to="/profile"
-            className="px-4 py-2 bg-white border border-ink/15 rounded-sm text-sm font-medium text-ink hover:bg-parchment transition"
-          >
-            Edit Profile &amp; Address
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          {stats.map((stat) => (
-            <Link
-              key={stat.label}
-              to={stat.link}
-              className="bg-white rounded-sm border border-ink/10 p-4 text-center hover:shadow-lg transition"
-            >
-              <span className="text-3xl">{stat.emoji}</span>
-              <p className="text-2xl font-bold text-ink mt-2">{stat.value}</p>
-              <p className="text-sm text-ink-soft">{stat.label}</p>
-            </Link>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-          <div className="bg-white rounded-sm border border-ink/10 p-6">
-            <h2 className="font-bold text-ink mb-4">Quick Actions</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <Link to="/products" className="bg-parchment text-ink-soft p-4 rounded-sm hover:bg-linen transition text-center">
-                Browse Products
-              </Link>
-              <Link to="/artisans" className="bg-parchment text-ink-soft p-4 rounded-sm hover:bg-linen transition text-center">
-                Explore Artisans
-              </Link>
-              <Link to="/workshops" className="bg-parchment text-ink-soft p-4 rounded-sm hover:bg-linen transition text-center">
-                Join Workshops
-              </Link>
-              <Link to="/my-bookings" className="bg-parchment text-ink-soft p-4 rounded-sm hover:bg-linen transition text-center">
-                My Bookings
-              </Link>
-              <Link to="/gi-search" className="bg-parchment text-ink-soft p-4 rounded-sm hover:bg-linen transition text-center">
-                Search GI Tags
-              </Link>
-              <Link to="/verify" className="bg-parchment text-ink-soft p-4 rounded-sm hover:bg-linen transition text-center">
-                Verify Certificate
-              </Link>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-sm border border-ink/10 p-6">
-            <h2 className="font-bold text-ink mb-4">Become an Artisan</h2>
-            {applicationStatus ? (
-              <div className="bg-cream rounded-sm p-4">
-                <p className="text-ink-soft">
-                  Your application status:{' '}
-                  <span
-                    className={`font-bold ${
-                      applicationStatus === 'PENDING'
-                        ? 'text-yellow-600'
-                        : applicationStatus === 'APPROVED'
-                          ? 'text-green-600'
-                          : 'text-red-600'
-                    }`}
-                  >
-                    {applicationStatus}
-                  </span>
-                </p>
-                {applicationStatus === 'REJECTED' && (
-                  <Link to="/become-artisan" className="mt-2 inline-block text-terracotta-dark hover:underline">
-                    Apply again
-                  </Link>
-                )}
-              </div>
-            ) : (
-              <div>
-                <p className="text-terracotta-dark mb-4">
-                  Have a craft business? Apply to become an artisan and showcase your products.
-                </p>
+          <div className="absolute inset-0 bg-gradient-to-t from-ink/55 via-transparent to-transparent" />
+          <div className="relative flex min-h-[310px] items-end px-6 py-7 sm:min-h-[350px] sm:px-10 sm:py-10 md:items-center">
+            <div className="max-w-2xl">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-saffron">
+                A little more handmade
+              </p>
+              <h1 className="max-w-xl text-3xl font-semibold leading-tight text-white sm:text-4xl lg:text-5xl">
+                Welcome, {user?.name?.split(' ')[0] || 'craft lover'}.
+              </h1>
+              <p className="mt-3 max-w-lg text-sm leading-6 text-white/80 sm:text-base">
+                Every piece has a maker, a place, and a story. Find something meaningful today.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
                 <Link
-                  to="/become-artisan"
-                  className="inline-block bg-terracotta text-white px-6 py-2 rounded-sm hover:bg-terracotta-dark transition"
+                  to="/products"
+                  className="rounded-sm bg-saffron px-5 py-3 text-sm font-semibold text-ink transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
-                  Apply Now
+                  Explore handmade
+                </Link>
+                <Link
+                  to="/orders"
+                  className="rounded-sm border border-white/40 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  View my orders
                 </Link>
               </div>
-            )}
+            </div>
           </div>
-        </div>
+          <span className="absolute right-6 top-6 hidden rounded-full border border-white/20 bg-ink/35 px-4 py-2 text-xs font-medium text-white backdrop-blur sm:inline-flex">
+            Your CraftVeda space
+          </span>
+        </section>
 
-        <div className="bg-white rounded-sm border border-ink/10 p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-bold text-ink">Recent Orders</h2>
-            {orders.length > 0 && (
-              <Link to="/orders" className="text-sm text-terracotta-dark hover:underline">
-                View all ({ordersTotal}) →
-              </Link>
-            )}
-          </div>
+        <section aria-label="Your CraftVeda activity" className="relative z-10 -mt-5 mb-9 grid grid-cols-2 gap-3 px-2 sm:grid-cols-4 sm:px-4">
+          {stats.map((stat, index) => (
+            <Link
+              key={stat.label}
+              to={stat.to}
+              className="group rounded-xl border border-ink/8 bg-white p-4 shadow-lg shadow-ink/5 transition duration-200 hover:-translate-y-1 hover:border-terracotta/30 hover:shadow-xl sm:p-5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-faint sm:text-sm">
+                  {stat.label}
+                </span>
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg ${
+                    index % 2 === 0 ? 'bg-terracotta-soft text-terracotta-dark' : 'bg-saffron-soft text-saffron-dark'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {stat.icon}
+                </span>
+              </div>
+              <p className="mt-3 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+                {loading ? <span className="inline-block h-8 w-12 animate-pulse rounded bg-linen align-middle" /> : stat.value}
+              </p>
+              <p className="mt-1 text-xs text-ink-faint">{stat.note}</p>
+            </Link>
+          ))}
+        </section>
 
-          {loading ? (
-            <p className="text-ink-soft text-center py-6">Loading your recent orders…</p>
-          ) : orders.length === 0 ? (
-            <div className="text-center py-8">
-              <p className="text-ink-soft mb-3">No orders yet. Start shopping!</p>
-              <Link
-                to="/products"
-                className="inline-block bg-terracotta text-white px-5 py-2 rounded-sm text-sm hover:bg-terracotta-dark transition"
-              >
-                Explore Crafts
+        <div className="grid items-start gap-6 lg:grid-cols-[1.4fr_0.8fr]">
+          <section className="rounded-xl border border-ink/8 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5 flex items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-terracotta-dark">Your purchases</p>
+                <h2 className="mt-1 text-xl font-semibold text-ink">Recent orders</h2>
+              </div>
+              <Link to="/orders" className="shrink-0 text-sm font-semibold text-terracotta-dark hover:underline">
+                View all{ordersTotal ? ` (${ordersTotal})` : ''} →
               </Link>
             </div>
-          ) : (
-            <div className="divide-y divide-ink/10">
-              {orders.map((order) => (
-                <div key={order._id} className="py-3 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <Link
-                      to={`/order/${order._id}`}
-                      className="font-semibold text-ink hover:text-terracotta-dark"
-                    >
-                      Order #{String(order._id).slice(-6).toUpperCase()}
-                    </Link>
-                    <p className="text-xs text-ink-soft">
-                      {formatDate(order.createdAt)} · {(order.items || []).length} item
-                      {(order.items || []).length === 1 ? '' : 's'}
-                    </p>
+
+            {loading ? (
+              <div className="space-y-3" aria-label="Loading recent orders">
+                {[1, 2, 3].map((item) => (
+                  <div key={item} className="flex items-center gap-4 rounded-lg bg-cream/70 p-3">
+                    <div className="h-14 w-14 animate-pulse rounded-lg bg-linen" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3 w-1/3 animate-pulse rounded bg-linen" />
+                      <div className="h-3 w-1/2 animate-pulse rounded bg-linen" />
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <OrderStatusBadge status={order.orderStatus} />
-                    <PaymentStatusBadge status={order.paymentStatus} />
-                    <span className="font-semibold text-ink">{inr(order.total)}</span>
-                    <Link
-                      to={`/order/${order._id}`}
-                      className="text-sm text-terracotta-dark hover:underline"
-                    >
-                      Details
+                ))}
+              </div>
+            ) : orders.length === 0 ? (
+              <div className="rounded-xl bg-cream/80 px-5 py-10 text-center">
+                <span className="text-3xl text-terracotta-dark" aria-hidden="true">◇</span>
+                <h3 className="mt-3 font-semibold text-ink">Your first handmade find is waiting</h3>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-ink-faint">
+                  Browse work made by independent artisans and bring a little craft into your home.
+                </p>
+                <Link
+                  to="/products"
+                  className="mt-5 inline-flex rounded-sm bg-terracotta px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-terracotta-dark"
+                >
+                  Browse the collection
+                </Link>
+              </div>
+            ) : (
+              <div className="divide-y divide-ink/8">
+                {orders.map((order) => {
+                  const firstItem = order.items?.[0];
+                  const itemNames = order.items?.slice(0, 2).map((item) => item.product?.name).filter(Boolean);
+                  return (
+                    <article key={order._id} className="flex items-center gap-3 py-4 first:pt-0 last:pb-0 sm:gap-4">
+                      <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-parchment sm:h-16 sm:w-16">
+                        <ProductImage
+                          src={firstItem?.product?.images?.[0]}
+                          alt={firstItem?.product?.name || 'Handcrafted item'}
+                          frame="h-full w-full"
+                          preset="thumb_140"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          to={`/order/${order._id}`}
+                          className="block truncate text-sm font-semibold text-ink hover:text-terracotta-dark"
+                        >
+                          Order #{String(order._id).slice(-6).toUpperCase()}
+                        </Link>
+                        <p className="mt-1 truncate text-xs text-ink-faint">
+                          {itemNames?.join(', ') || `${(order.items || []).length} item${order.items?.length === 1 ? '' : 's'}`}
+                          {' · '}{formatDate(order.createdAt)}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <OrderStatusBadge status={order.orderStatus} />
+                          <PaymentStatusBadge status={order.paymentStatus} />
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-sm font-semibold text-ink">{inr(order.total)}</p>
+                        <Link to={`/order/${order._id}`} className="mt-1 inline-block text-xs font-semibold text-terracotta-dark hover:underline">
+                          Details →
+                        </Link>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <div className="space-y-6">
+            <section className="rounded-xl border border-ink/8 bg-white p-5 shadow-sm sm:p-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-terracotta-dark">Explore CraftVeda</p>
+              <h2 className="mt-1 text-xl font-semibold text-ink">Make your next move</h2>
+              <div className="mt-4 space-y-2">
+                {shortcuts.map((shortcut) => (
+                  <Link
+                    key={shortcut.title}
+                    to={shortcut.to}
+                    className="group flex items-center gap-3 rounded-lg px-3 py-3 transition hover:bg-cream"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-terracotta-soft text-lg text-terracotta-dark">
+                      {shortcut.icon}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-ink">{shortcut.title}</span>
+                      <span className="mt-0.5 block text-xs text-ink-faint">{shortcut.detail}</span>
+                    </span>
+                    <span className="text-ink-faint transition group-hover:translate-x-1 group-hover:text-terracotta-dark" aria-hidden="true">
+                      →
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+
+            <section className="overflow-hidden rounded-xl bg-gradient-to-br from-terracotta to-terracotta-dark p-5 text-white shadow-lg shadow-terracotta/15 sm:p-6">
+              <span className="text-2xl text-saffron" aria-hidden="true">✦</span>
+              <h2 className="mt-3 text-xl font-semibold text-white">Your craft could be someone’s favourite.</h2>
+              <p className="mt-2 text-sm leading-6 text-white/80">
+                Share your work, your process, and the story behind every handmade piece.
+              </p>
+              {applicationStatus ? (
+                <div className="mt-5 rounded-lg border border-white/15 bg-white/10 p-4">
+                  <span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${applicationTone}`}>
+                    Application {applicationStatus.toLowerCase()}
+                  </span>
+                  <p className="mt-3 text-sm leading-5 text-white/85">{applicationMessage}</p>
+                  {applicationStatus === 'REJECTED' && (
+                    <Link to="/become-artisan" className="mt-3 inline-flex text-sm font-semibold text-saffron hover:text-white">
+                      Update and apply again →
                     </Link>
-                  </div>
+                  )}
+                  {applicationStatus === 'APPROVED' && (
+                    <Link to="/artisan/dashboard" className="mt-3 inline-flex text-sm font-semibold text-saffron hover:text-white">
+                      Open artisan studio →
+                    </Link>
+                  )}
                 </div>
-              ))}
-            </div>
-          )}
+              ) : (
+                <Link
+                  to="/become-artisan"
+                  className="mt-5 inline-flex rounded-sm bg-saffron px-5 py-2.5 text-sm font-semibold text-ink transition hover:bg-white"
+                >
+                  Become an artisan
+                </Link>
+              )}
+            </section>
+          </div>
         </div>
       </div>
     </div>

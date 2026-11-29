@@ -11,6 +11,7 @@ import { artisanService } from '../../services/artisanService';
 import { workshopService } from '../../services/workshopService';
 import { craftStoryService } from '../../services/craftStoryService';
 import { inr } from '../../utils/format';
+import { getWorkshopPhoto, WORKSHOP_PHOTOS } from '../../utils/workshopImages';
 
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -112,49 +113,6 @@ const CATEGORIES = [
     licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
   },
 ];
-
-const WORKSHOP_PHOTOS = {
-  default: {
-    craft: 'Artisan at work',
-    alt: 'Artisan working with traditional tools',
-    image: '/images/workshops/artisan.jpg',
-    title: 'crafts',
-    creator: 'fredericknoronha',
-    source: 'https://www.flickr.com/photos/17364099@N00/100421675',
-    license: 'CC BY-SA 2.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/2.0/',
-  },
-  textiles: {
-    craft: 'Hand block printing',
-    alt: 'Artisan hand block printing fabric',
-    image: '/images/workshops/block-printing.jpg',
-    title: 'Traditional Bagh hand block print master craftsman-artisan-artist Mohammed Bilal Khatri, Madhya Pradesh, India',
-    creator: 'Bsfs',
-    source: 'https://commons.wikimedia.org/w/index.php?curid=53286376',
-    license: 'CC BY-SA 4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-  },
-  pottery: {
-    craft: 'Pottery wheel',
-    alt: 'Potter shaping clay on a wheel',
-    image: '/images/workshops/pottery-wheel.jpg',
-    title: "Potter's Hands",
-    creator: 'Walt Stoneburner',
-    source: 'https://www.flickr.com/photos/8404611@N06/5745387762',
-    license: 'CC BY 2.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
-  },
-  woodwork: {
-    craft: 'Sandalwood carving',
-    alt: 'Detailed sandalwood carving',
-    image: '/images/workshops/wood-carving.jpg',
-    title: 'Sandalwood sitar work',
-    creator: 'Rohitjangidartist',
-    source: 'https://commons.wikimedia.org/w/index.php?curid=82280158',
-    license: 'CC BY-SA 4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-  },
-};
 
 const STORY_PHOTOS = {
   default: WORKSHOP_PHOTOS.default,
@@ -608,8 +566,7 @@ function Home() {
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                   {workshops.items.slice(0, 3).map((workshop) => {
                     const slot = upcomingSlot(workshop);
-                    const fallbackPhoto =
-                      WORKSHOP_PHOTOS[workshop.craftType?.toLowerCase()] || WORKSHOP_PHOTOS.default;
+                    const fallbackPhoto = getWorkshopPhoto(workshop);
                     const workshopImage = workshop.images?.[0] || fallbackPhoto.image;
                     return (
                       <div

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { orderService } from '../../services/orderService';
+import { orderService, runRazorpayPayment } from '../../services/orderService';
 import { certificateService } from '../../services/certificateService';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 import { toast, errMsg } from '../../components/Toast';
 import { OrderStatusBadge, PaymentStatusBadge } from '../../components/order/OrderStatus';
 import ProductImage from '../../components/product/ProductImage';
@@ -12,6 +13,7 @@ const ORDER_STATUS_FLOW = ['pending', 'confirmed', 'processing', 'shipped', 'del
 
 const PAYMENT_METHOD_LABELS = {
   cod: 'Cash on Delivery',
+  razorpay: 'Razorpay',
   card: 'Card (Razorpay)',
   upi: 'UPI (Razorpay)',
   netbanking: 'Net Banking (Razorpay)',
@@ -27,11 +29,13 @@ const formatDate = (value) =>
 
 function OrderDetail() {
   const { id } = useParams();
-  const { reload } = useCart();
+  const { reload, clearCart } = useCart();
+  const { user } = useAuth();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [cancelling, setCancelling] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [certificates, setCertificates] = useState([]);
   const [generatingFor, setGeneratingFor] = useState(null);
 
@@ -70,7 +74,9 @@ function OrderDetail() {
 
   // Backend rule: shipped / delivered / cancelled orders can no longer be cancelled.
   const canCancel =
-    order && !['shipped', 'delivered', 'cancelled'].includes(order.orderStatus);
+    order &&
+    order.paymentStatus !== 'paid' &&
+    !['shipped', 'delivered', 'cancelled'].includes(order.orderStatus);
 
   const handleCancel = async () => {
     if (!window.confirm('Cancel this order? This cannot be undone.')) return;
@@ -86,6 +92,26 @@ function OrderDetail() {
       toast.error(errMsg(err, 'Could not cancel this order'));
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const handleRetryPayment = async () => {
+    setPaying(true);
+    try {
+      await runRazorpayPayment({
+        referenceType: 'order',
+        referenceId: order._id,
+        description: `Order #${String(order._id).slice(-6).toUpperCase()}`,
+        user,
+      });
+      await clearCart();
+      reload();
+      toast.success('Payment successful — order confirmed');
+      await load();
+    } catch (err) {
+      toast.error(errMsg(err, 'Could not complete payment'));
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -352,8 +378,25 @@ function OrderDetail() {
                 </div>
               )}
               {order.paymentStatus === 'pending' && (
+                <div className="mt-2">
+                  <p className="text-xs text-ink-soft bg-cream rounded-sm p-3">
+                    Payment for this order has not been completed yet.
+                  </p>
+                  {order.paymentMethod !== 'cod' && !isCancelled && (
+                    <button
+                      type="button"
+                      onClick={handleRetryPayment}
+                      disabled={paying}
+                      className="w-full mt-3 bg-terracotta text-white py-2 rounded-sm hover:bg-terracotta-dark transition font-semibold disabled:opacity-50"
+                    >
+                      {paying ? 'Opening secure checkout…' : 'Retry Payment'}
+                    </button>
+                  )}
+                </div>
+              )}
+              {order.paymentStatus === 'paid' && order.orderStatus !== 'cancelled' && (
                 <p className="text-xs text-ink-soft bg-cream rounded-sm p-3 mt-2">
-                  Payment for this order has not been completed yet.
+                  Paid orders cannot be cancelled online. Contact support if you need to request a refund.
                 </p>
               )}
             </div>

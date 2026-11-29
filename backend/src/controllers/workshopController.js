@@ -193,6 +193,9 @@ export const updateBookingByArtisan = catchAsync(async (req, res) => {
   const { status, joinLink } = req.body;
   const previousStatus = booking.status;
 
+  if (status === 'cancelled' && booking.paymentStatus === 'paid') {
+    throw new ApiError(400, 'Paid bookings cannot be cancelled without processing a refund first');
+  }
   if (status !== undefined) booking.status = status;
   if (joinLink !== undefined) booking.joinLink = joinLink;
   await booking.save();
@@ -266,6 +269,9 @@ export const cancelBooking = catchAsync(async (req, res) => {
   const booking = await WorkshopBooking.findOne({ _id: req.params.id, user: req.user._id });
   if (!booking) throw new ApiError(404, 'Booking not found');
   if (booking.status === 'cancelled') throw new ApiError(400, 'Booking is already cancelled');
+  if (booking.paymentStatus === 'paid') {
+    throw new ApiError(400, 'Paid bookings cannot be cancelled online. Contact support to request a refund.');
+  }
   if (new Date(booking.scheduleDate).getTime() <= Date.now()) {
     throw new ApiError(400, 'Bookings can only be cancelled before the workshop date');
   }

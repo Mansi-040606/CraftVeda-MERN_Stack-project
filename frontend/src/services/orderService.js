@@ -55,6 +55,7 @@ export const loadRazorpay = () =>
 // Shared Razorpay flow for orders, donations, and workshop bookings.
 export const runRazorpayPayment = async ({ referenceType, referenceId, description, user }) => {
   const payRes = await orderService.createPayment({ referenceType, referenceId });
+  if (payRes.data.alreadyPaid) return payRes.data;
   const { key, razorpayOrderId, amount, currency } = payRes.data;
   const Razorpay = await loadRazorpay();
 

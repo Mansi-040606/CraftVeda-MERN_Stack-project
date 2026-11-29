@@ -11,28 +11,36 @@ const links = [
 // Shared layout for the artisan pages (mirrors AdminShell).
 export function ArtisanShell({ title, children, actions }) {
   return (
-    <div className="min-h-screen bg-cream py-6">
-      <div className="mx-auto max-w-7xl px-4">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display text-2xl font-semibold text-ink">{title}</h1>
+    <div className="min-h-screen bg-cream py-7 sm:py-9">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-terracotta-dark">
+              CraftVeda · artisan space
+            </p>
+            <h1 className="mt-1 font-display text-2xl font-semibold text-ink sm:text-3xl">{title}</h1>
+          </div>
           {actions}
         </div>
-        <nav className="mb-6 flex flex-wrap gap-2">
-          {links.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              className={({ isActive }) =>
-                `rounded-sm px-3 py-2 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-terracotta text-white'
-                    : 'border border-ink/10 bg-white text-ink-soft hover:bg-parchment'
-                }`
-              }
-            >
-              {link.label}
-            </NavLink>
-          ))}
+        <nav aria-label="Artisan navigation" className="mb-7 overflow-x-auto rounded-xl border border-ink/8 bg-white/75 p-1.5 shadow-sm no-scrollbar">
+          <div className="flex min-w-max gap-1">
+            {links.map((link) => (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                end={link.to === '/artisan/dashboard'}
+                className={({ isActive }) =>
+                  `rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
+                    isActive
+                      ? 'bg-terracotta text-white shadow-sm'
+                      : 'text-ink-soft hover:bg-parchment hover:text-ink'
+                  }`
+                }
+              >
+                {link.label}
+              </NavLink>
+            ))}
+          </div>
         </nav>
         {children}
       </div>

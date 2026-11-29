@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   BLUR_PLACEHOLDER,
   FALLBACK_IMAGE,
@@ -47,32 +47,29 @@ export default function ProductImage({
   h,
   crop = 'fill',
 }) {
-  const [loaded, setLoaded] = useState(false);
-  const [broken, setBroken] = useState(false);
+  const [loadedSrc, setLoadedSrc] = useState(null);
+  const [brokenSrc, setBrokenSrc] = useState(null);
 
-  useEffect(() => {
-    setLoaded(false);
-    setBroken(false);
-  }, [src]);
-
-  const useFallback = broken || !src;
-
-  let effective = FALLBACK_IMAGE;
+  let requestedSrc = FALLBACK_IMAGE;
   let srcset;
-  let dims;
-  if (useFallback) {
-    dims = null;
-  } else if (presets && presets.length > 0) {
-    effective = presetUrl(src, presets[presets.length - 1]);
+  let requestedDims;
+  if (src && presets && presets.length > 0) {
+    requestedSrc = presetUrl(src, presets[presets.length - 1]);
     srcset = srcsetAttr(src, presets);
-    dims = IMAGE_PRESETS[presets[0]];
-  } else if (preset) {
-    effective = presetUrl(src, preset);
-    dims = IMAGE_PRESETS[preset];
-  } else {
-    effective = imgSrc(src, { w, h, crop });
-    dims = w || h ? { width: w, height: h } : null;
+    requestedDims = IMAGE_PRESETS[presets[0]];
+  } else if (src && preset) {
+    requestedSrc = presetUrl(src, preset);
+    requestedDims = IMAGE_PRESETS[preset];
+  } else if (src) {
+    requestedSrc = imgSrc(src, { w, h, crop });
+    requestedDims = w || h ? { width: w, height: h } : null;
   }
+
+  const useFallback = !src || brokenSrc === requestedSrc;
+  const effective = useFallback ? FALLBACK_IMAGE : requestedSrc;
+  const effectiveSrcset = useFallback ? undefined : srcset;
+  const dims = useFallback ? null : requestedDims;
+  const loaded = loadedSrc === effective;
 
   return (
     <div
@@ -90,16 +87,23 @@ export default function ProductImage({
     >
       <img
         src={effective}
-        srcSet={srcset}
-        sizes={srcset ? sizes : undefined}
+        srcSet={effectiveSrcset}
+        sizes={effectiveSrcset ? sizes : undefined}
         alt={alt}
         width={dims?.width}
         height={dims?.height}
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : undefined}
         decoding="async"
-        onLoad={() => setLoaded(true)}
-        onError={() => setBroken(true)}
+        onLoad={() => {
+          setLoadedSrc(effective);
+          if (!useFallback) {
+            setBrokenSrc((current) => current === requestedSrc ? null : current);
+          }
+        }}
+        onError={() => {
+          if (!useFallback) setBrokenSrc(requestedSrc);
+        }}
         className={`h-full w-full object-cover transition-opacity duration-500 ${
           loaded || useFallback ? 'opacity-100' : 'opacity-0'
         } ${imgClassName}`}

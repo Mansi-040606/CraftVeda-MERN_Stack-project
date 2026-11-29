@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Loading, ErrorState, EmptyState, Pager } from '../../components/admin/AdminShell';
+import { Loading, ErrorState, Pager } from '../../components/admin/AdminShell';
 import { toast, errMsg } from '../../components/Toast';
 import { giTagService } from '../../services/giTagService';
 import { artisanService } from '../../services/artisanService';
 import { inr } from '../../utils/format';
+import ProductImage from '../../components/product/ProductImage';
+import StoryImageCredit from '../../components/stories/StoryImageCredit';
+import { WORKSHOP_PHOTOS } from '../../utils/workshopImages';
 
 // Must match the allowed list in backend/src/routes/giTags.js
 const GI_TYPES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other'];
@@ -18,6 +21,14 @@ const typeEmoji = (type = '') => {
   if (t.includes('paint')) return '🎨';
   if (t.includes('wood') || t.includes('sculpt')) return '🪵';
   return '💎';
+};
+
+const getGITagPhoto = (giTag) => {
+  const craft = `${giTag.type || ''} ${giTag.name || ''}`.toLowerCase();
+  if (/textile|weav|block|print|bandhani/.test(craft)) return WORKSHOP_PHOTOS.textiles;
+  if (/potter|ceramic|clay|terracotta/.test(craft)) return WORKSHOP_PHOTOS.pottery;
+  if (/wood|carv|sandal|sculpt/.test(craft)) return WORKSHOP_PHOTOS.woodwork;
+  return WORKSHOP_PHOTOS.default;
 };
 
 function GISearch() {
@@ -123,248 +134,409 @@ function GISearch() {
   };
 
   return (
-    <div className="min-h-screen bg-cream py-8">
-      <div className="max-w-7xl mx-auto px-4">
-        <div className="text-center mb-10">
-          <h1 className="text-3xl font-bold text-ink mb-4">GI Tag Products</h1>
-          <p className="text-terracotta-dark max-w-2xl mx-auto">
-            Geographical Indication (GI) tags certify the authenticity and origin of traditional
-            Indian crafts. Explore the GI tags registered on CraftVeda.
-          </p>
-        </div>
+    <div className="min-h-screen bg-cream pb-16">
+      <section className="relative overflow-hidden bg-ink text-cream">
+        <div className="pointer-events-none absolute -right-32 -top-40 h-[28rem] w-[28rem] rounded-full border border-white/10" />
+        <div className="pointer-events-none absolute -right-16 -top-24 h-80 w-80 rounded-full border border-white/10" />
+        <div className="pointer-events-none absolute bottom-0 left-1/2 h-px w-3/4 -translate-x-1/2 bg-gradient-to-r from-transparent via-saffron/50 to-transparent" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-[1.4fr_0.8fr] lg:px-8">
+          <div>
+            <p className="mb-5 text-xs font-semibold uppercase tracking-[0.24em] text-saffron">
+              CraftVeda <span className="mx-2 text-cream/40">/</span> Place &amp; provenance
+            </p>
+            <h1 className="max-w-3xl text-4xl leading-tight text-cream sm:text-5xl md:text-6xl">
+              India’s living crafts, <span className="text-saffron">rooted in place.</span>
+            </h1>
+            <p className="mt-6 max-w-2xl text-base leading-7 text-cream/75 sm:text-lg">
+              Discover the traditions shaped by their land, the hands that carry them forward,
+              and the communities protected by a Geographical Indication.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-cream/70">
+              <span className="inline-flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-saffron" />
+                Place-specific heritage
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-saffron" />
+                Artisans and products
+              </span>
+            </div>
+          </div>
 
-        <form onSubmit={applyFilters} className="bg-white rounded-sm border border-ink/10 p-4 mb-8 flex flex-wrap gap-3 items-center">
-          <input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by name..."
-            aria-label="Search GI tags by name"
-            className="border border-ink/10 rounded-sm px-3 py-2 text-sm flex-1 min-w-40"
-          />
-          <input
-            value={stateInput}
-            onChange={(e) => setStateInput(e.target.value)}
-            placeholder="State (e.g. Rajasthan)"
-            aria-label="Filter GI tags by state"
-            className="border border-ink/10 rounded-sm px-3 py-2 text-sm min-w-40"
-          />
-          <select
-            value={typeInput}
-            onChange={(e) => setTypeInput(e.target.value)}
-            aria-label="Filter GI tags by craft type"
-            className="border border-ink/10 rounded-sm px-3 py-2 text-sm"
+          <aside className="relative mx-auto w-full max-w-sm overflow-hidden rounded-3xl border border-white/15 bg-white/[0.06] p-6 shadow-2xl backdrop-blur-sm sm:p-8">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cream/55">
+                  The GI directory
+                </p>
+                <p className="mt-3 font-display text-5xl text-cream">
+                  {loading ? '—' : total}
+                </p>
+                <p className="mt-1 text-sm text-cream/65">
+                  registered craft {total === 1 ? 'tradition' : 'traditions'}
+                </p>
+              </div>
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-saffron/70 text-saffron">
+                <span className="font-display text-2xl">GI</span>
+              </div>
+            </div>
+            <div className="my-6 h-px bg-white/15" />
+            <p className="font-display text-xl text-cream">A mark of origin.</p>
+            <p className="mt-2 text-sm leading-6 text-cream/65">
+              Each tag connects a product to the place, knowledge, and people that make it
+              unmistakably theirs.
+            </p>
+            <div className="mt-6 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-saffron/90">
+              <span aria-hidden="true">✦</span> Protected by its roots
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <form
+          onSubmit={applyFilters}
+          className="relative z-10 -mt-7 grid gap-4 rounded-2xl border border-ink/5 bg-white p-4 shadow-xl shadow-ink/10 sm:grid-cols-2 sm:p-6 lg:grid-cols-[1.3fr_1fr_1fr_auto_auto] lg:items-end"
+        >
+          <label className="min-w-0 text-xs font-semibold uppercase tracking-wider text-ink-soft">
+            Search a craft
+            <input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Name of a craft or tradition"
+              aria-label="Search GI tags by name"
+              className="mt-2 w-full rounded-xl border border-ink/10 bg-cream px-4 py-3 text-sm font-normal normal-case tracking-normal text-ink outline-none transition placeholder:text-ink-faint/75 focus:border-terracotta focus:ring-4 focus:ring-terracotta/10"
+            />
+          </label>
+          <label className="min-w-0 text-xs font-semibold uppercase tracking-wider text-ink-soft">
+            State or region
+            <input
+              value={stateInput}
+              onChange={(e) => setStateInput(e.target.value)}
+              placeholder="e.g. Rajasthan"
+              aria-label="Filter GI tags by state"
+              className="mt-2 w-full rounded-xl border border-ink/10 bg-cream px-4 py-3 text-sm font-normal normal-case tracking-normal text-ink outline-none transition placeholder:text-ink-faint/75 focus:border-terracotta focus:ring-4 focus:ring-terracotta/10"
+            />
+          </label>
+          <label className="min-w-0 text-xs font-semibold uppercase tracking-wider text-ink-soft">
+            Craft category
+            <select
+              value={typeInput}
+              onChange={(e) => setTypeInput(e.target.value)}
+              aria-label="Filter GI tags by craft type"
+              className="mt-2 w-full rounded-xl border border-ink/10 bg-cream px-4 py-3 text-sm font-normal normal-case tracking-normal text-ink outline-none transition focus:border-terracotta focus:ring-4 focus:ring-terracotta/10"
+            >
+              <option value="">All crafts</option>
+              {GI_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type.charAt(0).toUpperCase() + type.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="submit"
+            className="rounded-xl bg-terracotta px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-terracotta-dark focus:outline-none focus:ring-4 focus:ring-terracotta/20"
           >
-            <option value="">All crafts</option>
-            {GI_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {type.charAt(0).toUpperCase() + type.slice(1)}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="px-4 py-2 bg-terracotta text-white rounded-sm text-sm">
-            Search
+            Find crafts
           </button>
           <button
             type="button"
             onClick={clearFilters}
-            className="px-4 py-2 bg-parchment text-ink-soft rounded-sm text-sm"
+            className="rounded-xl px-4 py-3 text-sm font-semibold text-ink-soft transition hover:bg-parchment focus:outline-none focus:ring-4 focus:ring-ink/10"
           >
-            Clear
+            Reset
           </button>
-          {!loading && !error && (
-            <span className="text-sm text-ink-soft ml-auto">{total} GI tag{total === 1 ? '' : 's'}</span>
-          )}
         </form>
 
-        {loading && <Loading />}
-        {!loading && error && (
-          <div>
-            <ErrorState message={error} />
-            <div className="text-center mt-4">
-              <button onClick={load} className="px-4 py-2 bg-terracotta text-white rounded-sm text-sm">
-                Retry
+        <section className="mt-12" aria-labelledby="gi-directory-heading">
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-terracotta-dark">
+                A living directory
+              </p>
+              <h2 id="gi-directory-heading" className="mt-2 text-3xl sm:text-4xl">
+                Explore protected traditions
+              </h2>
+            </div>
+            {!loading && !error && (
+              <p className="text-sm text-ink-soft" aria-live="polite">
+                Showing <span className="font-semibold text-ink">{giTags.length}</span> of{' '}
+                <span className="font-semibold text-ink">{total}</span> GI {total === 1 ? 'tag' : 'tags'}
+              </p>
+            )}
+          </div>
+
+          {loading && <Loading />}
+          {!loading && error && (
+            <div className="rounded-2xl border border-clay-red/20 bg-white p-6 text-center shadow-sm">
+              <ErrorState message={error} />
+              <button
+                onClick={load}
+                className="mt-4 rounded-xl bg-terracotta px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-terracotta-dark"
+              >
+                Try again
               </button>
             </div>
-          </div>
-        )}
-        {!loading && !error && giTags.length === 0 && (
-          <EmptyState message="No GI tags match your search — try clearing the filters." />
-        )}
-
-        {!loading && !error && giTags.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {giTags.map((giTag) => (
+          )}
+          {!loading && !error && giTags.length === 0 && (
+            <div className="rounded-2xl border border-ink/10 bg-white px-6 py-14 text-center shadow-sm">
+              <span className="text-4xl" aria-hidden="true">⌕</span>
+              <h3 className="mt-4 text-2xl">No traditions found</h3>
+              <p className="mt-2 text-sm text-ink-soft">
+                Try a different name or region, or reset the filters to explore all GI tags.
+              </p>
               <button
-                key={giTag._id}
                 type="button"
-                onClick={() => openDetail(giTag)}
-                className="bg-white rounded-sm border border-ink/10 p-6 hover:shadow-lg transition text-left cursor-pointer"
+                onClick={clearFilters}
+                className="mt-5 rounded-xl border border-ink/10 px-4 py-2 text-sm font-semibold text-ink-soft transition hover:bg-parchment"
               >
-                <div className="bg-parchment rounded-sm h-24 flex items-center justify-center text-4xl mb-4">
-                  {typeEmoji(giTag.type)}
-                </div>
-                <h3 className="font-bold text-ink">{giTag.name}</h3>
-                <p className="text-sm text-ink-soft mt-1">📍 {giTag.location?.state}</p>
-                <p className="text-sm text-ink-soft mt-2">
-                  <strong>Type:</strong> {giTag.type}
-                </p>
-                {giTag.products?.length > 0 && (
-                  <p className="text-sm text-ink-soft">
-                    <strong>Products:</strong> {giTag.products.join(', ')}
-                  </p>
-                )}
-                <span className="inline-block mt-4 text-terracotta-dark hover:text-ink font-medium text-sm">
-                  View details →
-                </span>
+                Reset filters
               </button>
-            ))}
-          </div>
-        )}
+            </div>
+          )}
 
-        <Pager page={page} pages={pages} onChange={setPage} />
+          {!loading && !error && giTags.length > 0 && (
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+              {giTags.map((giTag) => {
+                const photo = getGITagPhoto(giTag);
+                const place = [giTag.location?.district, giTag.location?.state].filter(Boolean).join(', ');
+
+                return (
+                  <article
+                    key={giTag._id}
+                    className="group overflow-hidden rounded-2xl border border-ink/8 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-ink/10"
+                  >
+                    <div className="relative">
+                      <ProductImage
+                        src={photo.image}
+                        alt={photo.alt}
+                        frame="h-56 w-full"
+                        w={720}
+                        h={448}
+                        imgClassName="transition duration-700 group-hover:scale-105"
+                      />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/75 via-transparent to-ink/10" />
+                      <span className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-ink/65 px-3 py-1.5 text-xs font-semibold capitalize text-white backdrop-blur-sm">
+                        <span aria-hidden="true">{typeEmoji(giTag.type)}</span>
+                        {giTag.type || 'Traditional craft'}
+                      </span>
+                      <div className="absolute inset-x-4 bottom-4 text-white">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white/70">
+                          Place of origin
+                        </p>
+                        <p className="mt-1 text-lg font-semibold">{giTag.location?.state || 'India'}</p>
+                      </div>
+                    </div>
+
+                    <div className="px-5 pb-5 pt-4 sm:px-6">
+                      <StoryImageCredit
+                        credit={photo}
+                        className="text-[10px] leading-4 text-ink-faint [&_a]:underline-offset-2 [&_a:hover]:text-terracotta-dark"
+                      />
+                      <h3 className="mt-3 text-2xl leading-snug">{giTag.name}</h3>
+                      <p className="mt-1 text-sm text-ink-soft">
+                        {place || 'A tradition rooted in India'}
+                      </p>
+                      <p className="mt-3 line-clamp-2 min-h-10 text-sm leading-5 text-ink-faint">
+                        {giTag.description || 'A distinctive craft shaped by generations of local knowledge.'}
+                      </p>
+
+                      {giTag.products?.length > 0 && (
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {giTag.products.slice(0, 3).map((product) => (
+                            <span
+                              key={product}
+                              className="rounded-full bg-parchment px-3 py-1 text-xs text-ink-soft"
+                            >
+                              {product}
+                            </span>
+                          ))}
+                          {giTag.products.length > 3 && (
+                            <span className="rounded-full bg-cream px-3 py-1 text-xs text-ink-faint">
+                              +{giTag.products.length - 3} more
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => openDetail(giTag)}
+                        className="mt-5 flex w-full items-center justify-between border-t border-ink/8 pt-4 text-left text-sm font-semibold text-terracotta-dark transition hover:text-ink focus:outline-none focus:ring-2 focus:ring-terracotta/30"
+                      >
+                        Explore this tradition
+                        <span aria-hidden="true" className="text-lg transition-transform group-hover:translate-x-1">
+                          →
+                        </span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="mt-8">
+            <Pager page={page} pages={pages} onChange={setPage} />
+          </div>
+        </section>
       </div>
 
-      {selected && (
-        <div
-          className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-          onClick={() => setSelected(null)}
-          role="presentation"
-        >
-          <div
-            className="bg-white rounded-sm max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 relative"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label={selected.name}
-          >
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
-              className="absolute top-3 right-4 text-2xl text-ink-soft hover:text-ink"
-              aria-label="Close"
-            >
-              ×
-            </button>
+      {selected && (() => {
+        const photo = getGITagPhoto(selected);
+        const region = [
+          selected.location?.region,
+          selected.location?.district,
+          selected.location?.state,
+        ].filter(Boolean).join(', ') || 'India';
 
-            <div className="flex items-center gap-4 mb-4">
-              <div className="bg-parchment rounded-sm w-16 h-16 flex items-center justify-center text-3xl shrink-0">
-                {typeEmoji(selected.type)}
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/70 p-3 backdrop-blur-sm sm:p-6"
+            onClick={() => setSelected(null)}
+            role="presentation"
+          >
+            <div
+              className="relative grid max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-3xl bg-white shadow-2xl md:grid-cols-[0.85fr_1.15fr]"
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-label={selected.name}
+            >
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-2xl text-ink shadow-lg transition hover:bg-white focus:outline-none focus:ring-4 focus:ring-terracotta/20"
+                aria-label="Close"
+              >
+                ×
+              </button>
+
+              <div className="relative min-h-56 bg-parchment md:min-h-full">
+                <ProductImage
+                  src={photo.image}
+                  alt={photo.alt}
+                  frame="h-64 w-full md:h-full md:min-h-[36rem]"
+                  w={720}
+                  h={900}
+                  imgClassName="absolute inset-0"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/70 via-transparent to-ink/10" />
+                <div className="absolute inset-x-5 bottom-5 text-white">
+                  <StoryImageCredit
+                    credit={photo}
+                    className="text-[10px] leading-4 text-white/85 [&_a]:underline [&_a:hover]:text-white"
+                  />
+                </div>
               </div>
-              <div>
-                <h2 className="text-2xl font-bold text-ink">{selected.name}</h2>
-                <p className="text-sm text-ink-soft">
-                  📍 {[selected.location?.district, selected.location?.state].filter(Boolean).join(', ')}
+
+              <div className="p-5 sm:p-8 lg:p-10">
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-terracotta-dark">
+                  {typeEmoji(selected.type)} <span className="ml-1">{selected.type || 'GI tag'}</span>
                 </p>
+                <h2 className="mt-3 pr-10 text-3xl leading-tight sm:text-4xl">{selected.name}</h2>
+                <p className="mt-3 text-sm text-ink-soft">{region}</p>
+
+                {selected.detailLoading && (
+                  <div className="mt-8"><Loading /></div>
+                )}
+                {!selected.detailLoading && selected.detailError && (
+                  <div className="mt-8"><ErrorState message={selected.detailError} /></div>
+                )}
+
+                {!selected.detailLoading && !selected.detailError && (
+                  <div className="mt-7 space-y-7">
+                    {selected.description && (
+                      <p className="text-sm leading-7 text-ink-soft">{selected.description}</p>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-2xl bg-cream p-4">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint">Craft type</p>
+                        <p className="mt-1 font-semibold capitalize text-ink">{selected.type || 'Traditional craft'}</p>
+                      </div>
+                      <div className="rounded-2xl bg-cream p-4">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint">Region</p>
+                        <p className="mt-1 font-semibold text-ink">{region}</p>
+                      </div>
+                    </div>
+
+                    {selected.technique && (
+                      <div>
+                        <h3 className="text-lg">Distinctive technique</h3>
+                        <p className="mt-1 text-sm leading-6 text-ink-soft">{selected.technique}</p>
+                      </div>
+                    )}
+                    {selected.history && (
+                      <div>
+                        <h3 className="text-lg">A tradition through time</h3>
+                        <p className="mt-1 text-sm leading-6 text-ink-soft">{selected.history}</p>
+                      </div>
+                    )}
+                    {selected.significance && (
+                      <div>
+                        <h3 className="text-lg">Why it matters</h3>
+                        <p className="mt-1 text-sm leading-6 text-ink-soft">{selected.significance}</p>
+                      </div>
+                    )}
+
+                    <div className="border-t border-ink/10 pt-5">
+                      <h3 className="text-lg">Artisans carrying it forward</h3>
+                      {selected.artisans.length === 0 ? (
+                        <p className="mt-2 text-sm text-ink-faint">No linked artisans yet.</p>
+                      ) : (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {selected.artisans.map((artisan) => (
+                            <Link
+                              key={artisan._id}
+                              to={`/artisan/${artisan._id}`}
+                              onClick={() => setSelected(null)}
+                              className="rounded-full border border-ink/10 bg-cream px-4 py-2 text-sm font-medium text-ink-soft transition hover:border-terracotta/30 hover:bg-terracotta-soft"
+                            >
+                              {artisan.businessName} <span aria-hidden="true">→</span>
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="border-t border-ink/10 pt-5">
+                      <h3 className="text-lg">Related products</h3>
+                      {selected.products.length === 0 ? (
+                        <p className="mt-2 text-sm text-ink-faint">
+                          No products linked yet.{' '}
+                          <Link
+                            to="/products"
+                            onClick={() => setSelected(null)}
+                            className="font-semibold text-terracotta-dark underline underline-offset-2"
+                          >
+                            Browse all products
+                          </Link>
+                        </p>
+                      ) : (
+                        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {selected.products.map((product) => (
+                            <Link
+                              key={product._id}
+                              to={`/product/${product._id}`}
+                              onClick={() => setSelected(null)}
+                              className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-ink/10 px-3 py-3 text-sm transition hover:border-terracotta/30 hover:bg-cream"
+                            >
+                              <span className="truncate font-medium text-ink">{product.name}</span>
+                              <span className="shrink-0 text-terracotta-dark">{inr(product.price)}</span>
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
-
-            {selected.detailLoading && <Loading />}
-
-            {!selected.detailLoading && selected.detailError && (
-              <ErrorState message={selected.detailError} />
-            )}
-
-            {!selected.detailLoading && !selected.detailError && (
-              <div className="space-y-5">
-                <p className="text-ink-soft">{selected.description}</p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                  <div className="bg-cream rounded-sm p-4">
-                    <p className="font-semibold text-ink mb-1">Craft type</p>
-                    <p className="text-terracotta-dark">{selected.type}</p>
-                  </div>
-                  <div className="bg-cream rounded-sm p-4">
-                    <p className="font-semibold text-ink mb-1">Region</p>
-                    <p className="text-terracotta-dark">
-                      {[selected.location?.region, selected.location?.district, selected.location?.state]
-                        .filter(Boolean)
-                        .join(', ') || 'India'}
-                    </p>
-                  </div>
-                </div>
-
-                {selected.products?.length > 0 && (
-                  <div>
-                    <p className="font-semibold text-ink mb-2 text-sm">Known products</p>
-                    <div className="flex flex-wrap gap-2">
-                      {selected.products.map((name) => (
-                        <span key={name} className="bg-parchment text-ink-soft text-xs px-2 py-1 rounded-full">
-                          {name}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {selected.technique && (
-                  <div>
-                    <p className="font-semibold text-ink mb-1 text-sm">Technique</p>
-                    <p className="text-sm text-terracotta-dark">{selected.technique}</p>
-                  </div>
-                )}
-                {selected.history && (
-                  <div>
-                    <p className="font-semibold text-ink mb-1 text-sm">History</p>
-                    <p className="text-sm text-terracotta-dark">{selected.history}</p>
-                  </div>
-                )}
-                {selected.significance && (
-                  <div>
-                    <p className="font-semibold text-ink mb-1 text-sm">Why it matters</p>
-                    <p className="text-sm text-terracotta-dark">{selected.significance}</p>
-                  </div>
-                )}
-
-                <div>
-                  <p className="font-semibold text-ink mb-2 text-sm">Artisans with this GI tag</p>
-                  {selected.artisans.length === 0 ? (
-                    <p className="text-sm text-ink-soft">No linked artisans yet.</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-3">
-                      {selected.artisans.map((artisan) => (
-                        <Link
-                          key={artisan._id}
-                          to={`/artisan/${artisan._id}`}
-                          onClick={() => setSelected(null)}
-                          className="bg-cream border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink-soft hover:bg-linen"
-                        >
-                          {artisan.businessName} →
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <p className="font-semibold text-ink mb-2 text-sm">Related products</p>
-                  {selected.products.length === 0 ? (
-                    <p className="text-sm text-ink-soft">
-                      No products linked yet.{' '}
-                      <Link to="/products" onClick={() => setSelected(null)} className="text-terracotta-dark underline">
-                        Browse all products
-                      </Link>
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {selected.products.map((product) => (
-                        <Link
-                          key={product._id}
-                          to={`/product/${product._id}`}
-                          onClick={() => setSelected(null)}
-                          className="flex items-center justify-between bg-cream border border-ink/10 rounded-sm px-3 py-2 text-sm hover:bg-linen"
-                        >
-                          <span className="text-ink font-medium truncate">{product.name}</span>
-                          <span className="text-terracotta-dark shrink-0 ml-2">{inr(product.price)}</span>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

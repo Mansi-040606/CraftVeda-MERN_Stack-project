@@ -5,7 +5,7 @@ import { toast, errMsg } from '../../components/Toast';
 import { workshopService } from '../../services/workshopService';
 import { runRazorpayPayment } from '../../services/orderService';
 import { useAuth } from '../../context/AuthContext';
-import ProductImage from '../../components/product/ProductImage';
+import WorkshopImage from '../../components/workshops/WorkshopImage';
 import { inr } from '../../utils/format';
 
 const formatDate = (value) =>
@@ -182,19 +182,7 @@ function WorkshopDetail() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-4">
           <div className="md:col-span-2 bg-white rounded-sm border border-ink/10 overflow-hidden">
-            <div className="bg-parchment h-56 flex items-center justify-center text-7xl overflow-hidden">
-              {workshop.images?.[0] ? (
-                <ProductImage
-                  src={workshop.images?.[0]}
-                  alt={workshop.title}
-                  frame="h-full w-full"
-                  w={960}
-                  h={540}
-                />
-              ) : (
-                <span>🧵</span>
-              )}
-            </div>
+            <WorkshopImage workshop={workshop} className="h-64" width={960} height={540} />
             <div className="p-6">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h1 className="text-2xl font-bold text-ink">{workshop.title}</h1>

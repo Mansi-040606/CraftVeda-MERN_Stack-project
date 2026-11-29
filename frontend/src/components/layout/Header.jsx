@@ -65,7 +65,7 @@ function Header() {
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-6 md:flex">
+          <nav className="hidden items-center gap-5 lg:flex">
             <Link to="/products" className={navLink}>Products</Link>
             <Link to="/artisans" className={navLink}>Artisans</Link>
             <Link to="/workshops" className={navLink}>Workshops</Link>
