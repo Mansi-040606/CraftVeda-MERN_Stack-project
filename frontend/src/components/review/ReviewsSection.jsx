@@ -7,6 +7,11 @@ import StarRating from './StarRating';
 import ReviewCard from './ReviewCard';
 import ReviewForm from './ReviewForm';
 
+// WHERE USED: ProductDetail — the reviews block below the product info.
+// HOW USED: takes `productId`; loads the review list + rating summary, checks
+// whether the signed-in user may review, renders the summary/filter bars,
+// the ReviewForm (when eligible), sign-in CTA, and ReviewCards with Helpful votes.
+
 function ReviewsSection({ productId }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -21,8 +26,10 @@ function ReviewsSection({ productId }) {
   const [filterRating, setFilterRating] = useState(0);
   const [helpfulBusyId, setHelpfulBusyId] = useState(null);
 
+  // HOW USED: fills `reviews` + `summary` state; sets `error` on failure.
   const loadReviews = useCallback(async () => {
     try {
+      // QUERY: main — list reviews and the average/total for one product.
       const res = await reviewService.getProductReviews(productId);
       setReviews(res.data.reviews || []);
       setSummary({
@@ -50,6 +57,7 @@ function ReviewsSection({ productId }) {
     }
 
     let cancelled = false;
+    // QUERY: main — can the current user review this product (delivered purchase)?
     reviewService
       .canReview(productId)
       .then((res) => {
@@ -70,6 +78,7 @@ function ReviewsSection({ productId }) {
     };
   }, [productId, isAuthenticated, reviews.length]);
 
+  // HOW USED: Helpful vote — redirects guests to /auth, else votes and reloads.
   const handleHelpful = async (id) => {
     if (!isAuthenticated) {
       navigate('/auth', { state: { from: location } });
@@ -78,6 +87,7 @@ function ReviewsSection({ productId }) {
 
     setHelpfulBusyId(id);
     try {
+      // QUERY: main — record a "helpful" vote on one review.
       await reviewService.markHelpful(id);
       await loadReviews();
     } catch (err) {

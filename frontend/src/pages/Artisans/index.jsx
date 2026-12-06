@@ -7,6 +7,9 @@ import ProductImage from '../../components/product/ProductImage';
 
 const CRAFT_TYPES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery'];
 
+// WHERE USED: /artisans — public artisan directory route in App.jsx.
+// HOW USED: sidebar form applies state/craft/search filters, pagination buttons
+// change page, and each card links to /artisan/:id.
 function Artisans() {
   const [artisans, setArtisans] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -15,7 +18,6 @@ function Artisans() {
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
 
-  // Filter draft (applied on submit) + applied values.
   const [stateInput, setStateInput] = useState('');
   const [craftInput, setCraftInput] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -30,6 +32,7 @@ function Artisans() {
     if (applied.craftType) params.craftType = applied.craftType;
     if (applied.search) params.search = applied.search;
 
+    // QUERY: main — paginated artisan list with the applied state/craft/search filters.
     artisanService
       .getAll(params)
       .then((res) => {

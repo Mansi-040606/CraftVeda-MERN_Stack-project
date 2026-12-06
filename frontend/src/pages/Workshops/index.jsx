@@ -5,6 +5,7 @@ import { toast, errMsg } from '../../components/Toast';
 import { workshopService } from '../../services/workshopService';
 import WorkshopImage from '../../components/workshops/WorkshopImage';
 import { inr } from '../../utils/format';
+import { formatWorkshopAddress, isUpcomingWorkshopSession } from '../../utils/workshop';
 
 const LEVELS = ['beginner', 'intermediate', 'advanced', 'all'];
 const LOCATION_TYPES = ['online', 'offline', 'hybrid'];
@@ -14,7 +15,7 @@ const formatDate = (value) =>
 
 const firstUpcoming = (workshop) => {
   const slots = (workshop.schedule || [])
-    .filter((s) => s.date && new Date(s.date).getTime() > Date.now())
+    .filter((s) => s.endTime && isUpcomingWorkshopSession(s))
     .sort((a, b) => new Date(a.date) - new Date(b.date));
   return slots[0] || null;
 };
@@ -173,8 +174,17 @@ function Workshops() {
                       </p>
                       <p className="text-sm text-ink-soft">
                         ⏱️ {workshop.duration} {workshop.durationUnit} · {workshop.location?.type || 'online'}
-                        {workshop.location?.city ? ` · ${workshop.location.city}` : ''}
                       </p>
+                      {workshop.location?.type !== 'online' && (
+                        <p className="mt-1 text-xs leading-5 text-ink-soft">
+                          📍 {formatWorkshopAddress(workshop.location) || 'Venue address to be confirmed'}
+                        </p>
+                      )}
+                      {slot && (
+                        <p className="mt-1 text-xs text-ink-faint">
+                          Fixed time: {slot.startTime}–{slot.endTime} IST
+                        </p>
+                      )}
                       <div className="mt-3">
                         <div className="text-xs text-ink-soft mb-1">
                           {seatsLeft > 0 ? `${seatsLeft} seat${seatsLeft === 1 ? '' : 's'} left` : 'Sold out'}

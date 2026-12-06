@@ -5,6 +5,12 @@ import { useAuth } from '../../context/AuthContext';
 import { toast, errMsg } from '../../components/Toast';
 import { LogoMark, Wordmark } from '../../components/common/Logo';
 
+// WHERE USED: /auth — public login/register route in App.jsx (also the
+// redirect target of ProtectedRoute when a session is missing).
+// HOW USED: Sign In/Register tabs submit to AuthContext login()/register() and
+// the GoogleLogin button calls loginWithGoogle(); after auth it redirects to
+// the original location or the role dashboard, with a link to /forgot-password.
+
 // Hidden entirely when the operator has not configured a Google Client ID.
 const googleEnabled = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
 
@@ -32,11 +38,15 @@ const Auth = () => {
     Math.max(200, (typeof window !== 'undefined' ? window.innerWidth : 448) - 96)
   );
 
+  // HOW USED: keeps the form inputs in sync and clears the inline error banner
+  // as soon as the user types.
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     setError('');
   };
 
+  // WHERE USED: called by redirectAfterAuth after a successful login/register.
+  // HOW USED: maps the user role to its home dashboard (or '/' fallback).
   const getRedirectPath = (role) => {
     switch (role) {
       case 'CUSTOMER':
@@ -50,6 +60,8 @@ const Auth = () => {
     }
   };
 
+  // HOW USED: after any successful auth — returns to `from` (the page that
+  // triggered login) or falls back to the role dashboard.
   const redirectAfterAuth = (user) => {
     // Come back to where the user was (e.g. /cart) instead of the dashboard.
     const redirectPath = from?.pathname
@@ -58,6 +70,9 @@ const Auth = () => {
     navigate(redirectPath, { replace: true });
   };
 
+  // WHERE USED: password sign-in/register form submit.
+  // HOW USED: calls AuthContext login() or register() based on the active tab,
+  // then redirects; surfaces API errors in the inline error banner.
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -80,6 +95,9 @@ const Auth = () => {
 
   // Google returns an ID token; the backend verifies it and answers with the
   // same { token, user } shape as a normal login.
+  // WHERE USED: GoogleLogin onSuccess callback.
+  // HOW USED: exchanges the Google credential via AuthContext loginWithGoogle()
+  // and redirects; maps backend status codes to friendly toast messages.
   const handleGoogleSuccess = async (credentialResponse) => {
     if (!credentialResponse?.credential) {
       toast.error('Google sign-in failed. Please try again.');
@@ -108,6 +126,8 @@ const Auth = () => {
     }
   };
 
+  // WHERE USED: GoogleLogin onError callback.
+  // HOW USED: shows a toast when the Google popup is cancelled or fails.
   const handleGoogleError = () => {
     toast.error('Google sign-in was cancelled or failed. Please try again.');
   };

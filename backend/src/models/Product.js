@@ -1,5 +1,13 @@
 import mongoose from 'mongoose';
 
+// WHERE USED: routes/products.js (catalog/detail/admin/artisan CRUD), routes/orders.js
+// (checkout stock & price checks), routes/admin.js (stats), routes/artisans.js
+// (artisan product counts), routes/certificates.js (cert against product),
+// controllers/cartController.js, controllers/reviewController.js (rating
+// aggregates), controllers/artisanController.js, scripts/warmImages.js (image warm).
+// HOW USED: product catalog schema — pricing, stock, images, category/craft
+// facets, GI tag link, customization options, denormalized rating fields.
+
 const productSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   description: { type: String, required: true },
@@ -36,9 +44,16 @@ const productSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 }, { timestamps: true });
 
+// HOW USED: full-text search on the product catalog (name/description/craftType).
 productSchema.index({ name: 'text', description: 'text', craftType: 'text' });
+
+// HOW USED: category facet filter on /products listings.
 productSchema.index({ category: 1 });
+
+// HOW USED: artisan's product list (mine/admin views) and populates.
 productSchema.index({ artisan: 1 });
+
+// HOW USED: price sort/filter on catalog listings.
 productSchema.index({ price: 1 });
 
 const Product = mongoose.model('Product', productSchema);

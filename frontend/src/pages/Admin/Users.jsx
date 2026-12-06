@@ -6,6 +6,8 @@ import { AdminShell, Loading, ErrorState, EmptyState, Pager } from '../../compon
 const ROLES = ['CUSTOMER', 'ARTISAN', 'ADMIN'];
 const STATUSES = ['ACTIVE', 'PENDING', 'BLOCKED'];
 
+// WHERE USED: /admin/users — user management table (App.jsx).
+// HOW USED: AdminShell user list with search/role filter; adminApi.users() to load, updateUser() for role/status changes, deleteUser() to remove.
 function AdminUsers() {
   const [users, setUsers] = useState([]);
   const [total, setTotal] = useState(0);
@@ -24,6 +26,7 @@ function AdminUsers() {
       const params = { page, limit };
       if (search) params.search = search;
       if (role) params.role = role;
+      // QUERY: main — paginated users with optional search and role filter.
       const res = await adminApi.users(params);
       setUsers(res.data.users || []);
       setTotal(res.data.total || 0);
@@ -40,9 +43,12 @@ function AdminUsers() {
     load();
   }, [load]);
 
+  // WHERE USED: role and status selects in each user table row.
+  // HOW USED: PUT the changed field and reload the list.
   const update = async (id, data) => {
     setBusyId(id);
     try {
+      // QUERY: main — update a user's role or status.
       await adminApi.updateUser(id, data);
       toast.success('User updated');
       load();
@@ -53,10 +59,13 @@ function AdminUsers() {
     }
   };
 
+  // WHERE USED: Delete button in each user table row.
+  // HOW USED: confirm() then DELETE the user and reload.
   const remove = async (user) => {
     if (!window.confirm(`Delete ${user.email}? This cannot be undone.`)) return;
     setBusyId(user._id);
     try {
+      // QUERY: main — permanently delete a user account.
       await adminApi.deleteUser(user._id);
       toast.success('User deleted');
       load();

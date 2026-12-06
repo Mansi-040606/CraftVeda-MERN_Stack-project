@@ -27,6 +27,12 @@ const formatDate = (value) =>
     year: 'numeric',
   });
 
+// WHERE USED: /order/:id — protected route (CUSTOMER/ARTISAN) in App.jsx.
+// HOW USED: loads one order via orderService.getById, shows the status
+// timeline, items/totals, shipping and payment cards; supports cancelling
+// (orderService.cancel), retrying Razorpay payment (runRazorpayPayment) and
+// generating authenticity certificates (certificateService) for delivered
+// orders. Uses CartContext (reload/clearCart) and AuthContext (user).
 function OrderDetail() {
   const { id } = useParams();
   const { reload, clearCart } = useCart();
@@ -39,14 +45,18 @@ function OrderDetail() {
   const [certificates, setCertificates] = useState([]);
   const [generatingFor, setGeneratingFor] = useState(null);
 
+  // HOW USED: fetches the order by route id; when it is delivered, also loads
+  // any certificates already issued for it (failures there are tolerated).
   const load = useCallback(async () => {
     try {
+      // QUERY: main — single order with populated items/product/artisan.
       const res = await orderService.getById(id);
       const loadedOrder = res.data.order;
       setOrder(loadedOrder);
       setError(null);
       if (loadedOrder?.orderStatus === 'delivered') {
         try {
+          // QUERY: main — certificates already generated for this order.
           const certRes = await certificateService.getByOrder(id);
           setCertificates(certRes.data.certificates || []);
         } catch {
@@ -78,10 +88,14 @@ function OrderDetail() {
     order.paymentStatus !== 'paid' &&
     !['shipped', 'delivered', 'cancelled'].includes(order.orderStatus);
 
+  // WHERE USED: "Cancel Order" button under the status timeline (canCancel).
+  // HOW USED: confirms, cancels the order, refreshes the cart (stock restored)
+  // and refetches the order since the cancel response has no populated items.
   const handleCancel = async () => {
     if (!window.confirm('Cancel this order? This cannot be undone.')) return;
     setCancelling(true);
     try {
+      // QUERY: main — cancel this order and restock its products.
       await orderService.cancel(id);
       toast.success('Order cancelled');
       // Stock goes back to the products → refresh the cart context.
@@ -95,9 +109,14 @@ function OrderDetail() {
     }
   };
 
+  // WHERE USED: "Retry Payment" button in the payment card for pending,
+  // non-COD orders.
+  // HOW USED: reopens Razorpay for this order, clears the cart on success,
+  // refreshes the cart context and reloads the order.
   const handleRetryPayment = async () => {
     setPaying(true);
     try {
+      // QUERY: main — create/verify a Razorpay payment for this order.
       await runRazorpayPayment({
         referenceType: 'order',
         referenceId: order._id,
@@ -115,9 +134,14 @@ function OrderDetail() {
     }
   };
 
+  // WHERE USED: "Generate Certificate" button per item in the delivered-order
+  // Authenticity Certificates card.
+  // HOW USED: mints a certificate for that product and appends it to state so
+  // the QR + /verify link appear immediately.
   const handleGenerateCertificate = async (productId) => {
     setGeneratingFor(productId);
     try {
+      // QUERY: main — issue a new authenticity certificate for order+product.
       const res = await certificateService.generate(order._id, productId);
       const created = res.data.certificate;
       if (created) {

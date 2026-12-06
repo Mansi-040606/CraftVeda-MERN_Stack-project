@@ -13,16 +13,23 @@ import {
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
 
+// WHERE USED: /stories/:slug — public StoryDetail route in App.jsx.
+// HOW USED: loads one craft story by slug via craftStoryService.getBySlug and
+// renders breadcrumb, hero cover (with image credit), body paragraphs, tags,
+// an "At a glance" sidebar and links back to /stories and /products.
 function StoryDetail() {
   const { slug } = useParams();
   const [story, setStory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // HOW USED: refetches whenever the slug changes; errors surface with a
+  // Try again button plus a link back to the journal.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      // QUERY: main — single published story document by its slug.
       const res = await craftStoryService.getBySlug(slug);
       setStory(res.data.story);
     } catch (err) {

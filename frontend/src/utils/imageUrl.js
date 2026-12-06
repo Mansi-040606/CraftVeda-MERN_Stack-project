@@ -26,13 +26,27 @@ import {
   srcsetAttr,
 } from '../../../shared/imagePresets.js';
 
+// WHERE USED: components/product/ProductImage.jsx and ProductGallery.jsx.
+// HOW USED: single import surface for Cloudinary image URLs — re-exports the
+// shared preset helpers (IMAGE_PRESETS, PRESET_NAMES, presetUrl, srcsetAttr)
+// plus local helpers (isCloudinaryUrl, withTransform, imgSrc) and the
+// FALLBACK_IMAGE / BLUR_PLACEHOLDER data URIs; default export is imgSrc.
+
+// WHERE USED: ProductImage.jsx (IMAGE_PRESETS, presetUrl, srcsetAttr);
+// ProductGallery.jsx (presetUrl).
+// HOW USED: re-exported verbatim from shared/imagePresets.js so consumers
+// only ever import from utils/imageUrl.
 export { IMAGE_PRESETS, PRESET_NAMES, presetUrl, srcsetAttr };
 
+// WHERE USED: no direct callers outside this module (kept for consumers).
+// HOW USED: true when the URL is a Cloudinary image delivery URL.
 /** True when the URL is a Cloudinary image delivery URL. */
 export function isCloudinaryUrl(url) {
   return isCloudinaryImageUrl(url);
 }
 
+// WHERE USED: called internally by imgSrc; available to consumers.
+// HOW USED: swaps in a Cloudinary transform segment, replacing any existing one.
 /**
  * Insert a Cloudinary transform segment into an image URL (replaces any
  * transform already present — see shared/imagePresets.js).
@@ -41,6 +55,9 @@ export function withTransform(url, transform) {
   return withSharedTransform(url, transform);
 }
 
+// WHERE USED: ProductImage.jsx (fallback path when no preset fits).
+// HOW USED: builds a plain f_auto,q_auto[,w,h,c] Cloudinary URL for
+// non-preset surfaces; also the module's default export.
 /**
  * Non-preset delivery for surfaces outside the shared preset set.
  * Prefer a preset wherever one fits — each unique transform is a distinct
@@ -58,6 +75,9 @@ export function imgSrc(url, { w, h, crop = 'fill', dpr } = {}) {
   return withTransform(url, ops.join(','));
 }
 
+// WHERE USED: ProductImage.jsx — shown when a product has no image or the
+// image fails to load.
+// HOW USED: inline SVG data URI (CraftVeda placeholder) used as <img src>.
 /** Placeholder used when there is no image at all. */
 export const FALLBACK_IMAGE =
   'data:image/svg+xml;utf8,' +
@@ -73,6 +93,8 @@ export const FALLBACK_IMAGE =
     </svg>`
   );
 
+// WHERE USED: ProductImage.jsx — CSS background behind images while loading.
+// HOW USED: tiny inline SVG data URI for a blur-up placeholder (no extra request).
 /**
  * Tiny blurred wash shown behind an image while it loads (blur-up).
  * A few hundred bytes of inline SVG — no extra request, no layout shift.

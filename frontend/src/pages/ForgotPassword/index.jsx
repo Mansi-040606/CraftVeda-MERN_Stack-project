@@ -4,6 +4,12 @@ import { authService } from '../../services/authService';
 import { toast } from '../../components/Toast';
 import { LogoMark } from '../../components/common/Logo';
 
+// WHERE USED: /forgot-password — public route in App.jsx (linked from the
+// Auth page "Forgot Password?" and its own "Back to sign in" link).
+// HOW USED: three-step wizard (email → 6-digit OTP → new password) calling
+// authService.forgotPassword/verifyOtp/resetPassword, with a countdown timer,
+// resend lock, masked email display and password-strength meter.
+
 const OTP_LENGTH = 6;
 const OTP_TTL_SECONDS = 10 * 60; // matches the backend's 10-minute code life
 const RESEND_SECONDS = 60;       // matches the backend's 60-second cooldown
@@ -69,7 +75,8 @@ const ForgotPassword = () => {
   const inputRefs = useRef([]);
   const navigate = useNavigate();
 
-  // One tick drives both the 10:00 code countdown and the 60 s resend lock.
+  // HOW USED: while on step 2 — one interval ticks both the 10:00 code
+  // countdown and the 60-second resend lock.
   useEffect(() => {
     if (step !== 2) return undefined;
     const id = setInterval(() => {
@@ -79,6 +86,7 @@ const ForgotPassword = () => {
     return () => clearInterval(id);
   }, [step]);
 
+  // HOW USED: switches to the OTP step with fresh boxes, counters and focus.
   const startOtpStep = () => {
     setOtp(emptyOtp());
     setSecondsLeft(OTP_TTL_SECONDS);
@@ -90,10 +98,13 @@ const ForgotPassword = () => {
   };
 
   // Step 1 → 2 (also used by "Resend code").
+  // WHERE USED: step-1 form submit (handleRequestOtp) and handleResend.
+  // HOW USED: emails a fresh OTP, then advances to the code-entry step.
   const requestOtp = async (options = {}) => {
     setLoading(true);
     setError('');
     try {
+      // QUERY: main — request an OTP be emailed for password reset.
       await authService.forgotPassword({ email: email.trim() });
       startOtpStep();
       if (options.resend) toast.success(`A new code was sent to ${maskEmail(email.trim())}`);
@@ -104,11 +115,14 @@ const ForgotPassword = () => {
     }
   };
 
+  // HOW USED: step-1 form submit — triggers requestOtp().
   const handleRequestOtp = (e) => {
     e.preventDefault();
     requestOtp();
   };
 
+  // WHERE USED: "Resend code" button on the OTP step (locked while resendIn > 0).
+  // HOW USED: re-requests the OTP and restarts the cooldown counters.
   const handleResend = () => {
     if (resendIn > 0 || loading) return;
     requestOtp({ resend: true });
@@ -121,6 +135,8 @@ const ForgotPassword = () => {
       return next;
     });
 
+  // HOW USED: OTP box input — accepts digits, spreads pasted/typed multi-digit
+  // values across boxes and advances focus.
   const handleChangeDigit = (index, e) => {
     const value = e.target.value.replace(/\D/g, '');
     if (!value) {
@@ -139,6 +155,7 @@ const ForgotPassword = () => {
     inputRefs.current[target]?.focus();
   };
 
+  // HOW USED: OTP box key handling — Backspace clears/backs up, arrow keys move.
   const handleKeyDown = (index, e) => {
     if (e.key === 'Backspace') {
       if (otp[index]) return; // browser clears the box itself
@@ -154,6 +171,7 @@ const ForgotPassword = () => {
     }
   };
 
+  // HOW USED: paste handler on the OTP row — strips non-digits, fills the boxes.
   const handlePaste = (e) => {
     e.preventDefault();
     const text = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, OTP_LENGTH);
@@ -165,6 +183,9 @@ const ForgotPassword = () => {
   };
 
   // Step 2 → 3
+  // WHERE USED: OTP-step form submit ("Verify code").
+  // HOW USED: validates length/expiry, verifies the code to obtain a resetToken,
+  // then advances to the new-password step (locks out after 5 bad attempts).
   const handleVerify = async (e) => {
     e.preventDefault();
     const code = otp.join('');
@@ -179,6 +200,7 @@ const ForgotPassword = () => {
     setLoading(true);
     setError('');
     try {
+      // QUERY: main — exchange email + 6-digit OTP for a short-lived resetToken.
       const { data } = await authService.verifyOtp({ email: email.trim(), otp: code });
       setResetToken(data.resetToken);
       setNewPassword('');
@@ -201,6 +223,9 @@ const ForgotPassword = () => {
   };
 
   // Step 3 → done
+  // WHERE USED: new-password step form submit ("Set new password").
+  // HOW USED: checks length + confirmation, commits the new password, then
+  // redirects to /auth for sign-in.
   const handleReset = async (e) => {
     e.preventDefault();
     if (newPassword.length < 6) {
@@ -214,6 +239,7 @@ const ForgotPassword = () => {
     setLoading(true);
     setError('');
     try {
+      // QUERY: main — set the new password using the verified resetToken.
       await authService.resetPassword({
         email: email.trim(),
         resetToken,

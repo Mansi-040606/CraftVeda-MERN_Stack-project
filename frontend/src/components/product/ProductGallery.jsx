@@ -40,6 +40,10 @@ function CloseIcon({ className = 'h-5 w-5' }) {
   );
 }
 
+// WHERE USED: ProductDetail — the main image area.
+// HOW USED: takes images/alt/priority; renders a large frame + thumbnail strip
+// + full-screen lightbox with ←/→ navigation and Esc to close.
+
 /**
  * Product image gallery: large frame + thumbnail strip + full-screen lightbox
  * with keyboard navigation (←/→) and Escape to close.

@@ -9,9 +9,19 @@ import { OrderStatusBadge, PaymentStatusBadge } from '../../components/order/Ord
 import ProductImage from '../../components/product/ProductImage';
 import { inr } from '../../utils/format';
 
+// WHERE USED: /customer/dashboard — protected CUSTOMER route in App.jsx
+// (post-login landing for customers).
+// HOW USED: greets via AuthContext, pulls cartCount/wishlist from CartContext,
+// and on mount loads artisan-application status, recent orders and donation
+// totals (artisanApplicationService/orderService/donationService) to render
+// stat cards, recent orders and shortcut links.
+
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
+// WHERE USED: "Make your next move" sidebar inside CustomerDashboard.
+// HOW USED: static links to /products, /artisans, /workshops, /my-bookings
+// and /become-artisan.
 const shortcuts = [
   { title: 'Find your next favourite', detail: 'Browse handmade pieces', icon: '◇', to: '/products' },
   { title: 'Meet the makers', detail: 'Discover artisan stories', icon: '✳', to: '/artisans' },
@@ -31,13 +41,18 @@ const CustomerDashboard = () => {
   const [donationsAmount, setDonationsAmount] = useState(0);
   const [loading, setLoading] = useState(true);
 
+  // HOW USED: on mount — loads the three dashboard data sources in parallel
+  // (allSettled so one failure never blanks the page) with a cancellation guard.
   useEffect(() => {
     let active = true;
     const loadDashboard = async () => {
       setLoading(true);
       const [appRes, ordersRes, donationsRes] = await Promise.allSettled([
+        // QUERY: main — customer's artisan application, if any, for the status card.
         artisanApplicationService.getMyApplication(),
+        // QUERY: main — latest 5 orders for the "Recent orders" list.
         orderService.getAll({ page: 1, limit: 5 }),
+        // QUERY: main — this customer's donation count and completed total.
         donationService.getMine(),
       ]);
 
@@ -61,6 +76,8 @@ const CustomerDashboard = () => {
     return () => { active = false; };
   }, []);
 
+  // HOW USED: four headline stat cards — order/wishlist/cart/donation numbers
+  // linking to their respective pages.
   const stats = [
     { label: 'Orders placed', value: ordersTotal, note: 'Your purchases', icon: '□', to: '/orders' },
     { label: 'Saved pieces', value: wishlist.length, note: 'Waiting in your wishlist', icon: '♡', to: '/wishlist' },
@@ -74,12 +91,14 @@ const CustomerDashboard = () => {
     },
   ];
 
+  // HOW USED: colour tone for the artisan-application badge by PENDING/APPROVED/REJECTED.
   const applicationTone = {
     PENDING: 'bg-saffron-soft text-saffron-dark',
     APPROVED: 'bg-moss-soft text-moss',
     REJECTED: 'bg-clay-red-soft text-clay-red',
   }[applicationStatus] || 'bg-parchment text-ink-soft';
 
+  // HOW USED: message text shown under the application badge (empty when no application).
   const applicationMessage = {
     PENDING: 'Your application is being reviewed. We will update you when there is news.',
     APPROVED: 'Your artisan profile is ready. Start sharing your craft with the community.',

@@ -7,6 +7,12 @@ import { artisanService } from '../../services/artisanService';
 import ProductImage from '../../components/product/ProductImage';
 import UploadButton from '../../components/common/UploadButton';
 
+// WHERE USED: /artisan/profile — protected artisan public-profile editor in App.jsx.
+// HOW USED: loads the own profile via artisanService.getMy(), saves text fields
+// with artisanService.update(), and uploads photos with
+// artisanService.uploadProfileImage/uploadCoverImage via UploadButton; renders
+// inside ArtisanShell with a link to the public /artisan/:id view.
+
 const emptyForm = {
   businessName: '',
   description: '',
@@ -66,6 +72,9 @@ function ArtisanProfileEdit() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(null); // 'profile' | 'cover' | null
 
+  // WHERE USED: after each successful load and after saving.
+  // HOW USED: maps the artisan document into editable form fields (arrays and
+  // nested location/socialLinks flattened to strings).
   const applyArtisan = useCallback((a) => {
     setArtisan(a);
     setForm({
@@ -84,10 +93,13 @@ function ArtisanProfileEdit() {
     });
   }, []);
 
+  // WHERE USED: on mount, Retry button and after each save.
+  // HOW USED: fetches the logged-in artisan's profile and fills the form.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      // QUERY: main — artisan profile belonging to the logged-in user.
       const res = await artisanService.getMy();
       applyArtisan(res.data.artisan);
     } catch (err) {
@@ -103,9 +115,12 @@ function ArtisanProfileEdit() {
     load();
   }, [load]);
 
+  // WHERE USED: UploadButton callbacks for cover photo and portrait.
+  // HOW USED: uploads the chosen file, refreshes artisan state and shows a toast.
   const upload = async (kind, file) => {
     setUploading(kind);
     try {
+      // QUERY: main — multipart upload of cover or profile image to the own artisan profile.
       const res =
         kind === 'profile'
           ? await artisanService.uploadProfileImage(file)
@@ -121,6 +136,9 @@ function ArtisanProfileEdit() {
     }
   };
 
+  // WHERE USED: "Edit Business Profile" form submit.
+  // HOW USED: validates, PUTs the built payload (geo coordinates preserved),
+  // then reloads the profile.
   const save = async (e) => {
     e.preventDefault();
     const problem = validateForm(form);
@@ -131,7 +149,7 @@ function ArtisanProfileEdit() {
 
     setSaving(true);
     try {
-      // Existing own-profile PUT route (owner-only, enforced server-side).
+      // QUERY: main — update the own artisan profile (owner-only, enforced server-side).
       await artisanService.update(artisan._id, buildPayload(form, artisan));
       toast.success('Profile updated');
       load();

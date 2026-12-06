@@ -1,20 +1,25 @@
 import { OAuth2Client } from 'google-auth-library';
 import ApiError from './ApiError.js';
 
-// Test-only hook (mirrors CLOUDINARY_MOCK in images.js): with
-// GOOGLE_TOKEN_MOCK=1 the credential is a base64url JSON payload instead of a
-// real Google ID token, so the E2E suite never calls Google. Never set it
+// WHERE USED: routes/auth.js — POST /api/auth/google (Google sign-in / sign-up).
+// HOW USED: verifies a Google ID token against GOOGLE_CLIENT_ID and returns
+// its payload (sub, email, name) so the route can upsert the User document.
+
+// HOW USED: test-only hook (mirrors CLOUDINARY_MOCK) — GOOGLE_TOKEN_MOCK=1
+// decodes a base64url JSON payload instead of calling Google. Never set
 // outside tests.
 const isMock = () => process.env.GOOGLE_TOKEN_MOCK === '1';
 
 let client;
+// HOW USED: lazy singleton OAuth2Client for token verification.
 const getClient = () => {
   if (!client) client = new OAuth2Client();
   return client;
 };
 
-// Verifies a Google ID token and returns its payload.
-// Throws 401 for anything that does not verify against GOOGLE_CLIENT_ID.
+// WHERE USED: routes/auth.js google login handler.
+// HOW USED: verifies the ID token (or mock payload) and returns its claims;
+// throws 401 ApiError for anything that does not verify against GOOGLE_CLIENT_ID.
 export const verifyGoogleCredential = async (credential) => {
   if (isMock()) {
     let payload;
@@ -33,6 +38,7 @@ export const verifyGoogleCredential = async (credential) => {
   }
 
   try {
+    // HOW USED: verify the ID token signature/audience with Google's servers.
     const ticket = await getClient().verifyIdToken({
       idToken: String(credential),
       audience: process.env.GOOGLE_CLIENT_ID

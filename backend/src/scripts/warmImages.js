@@ -4,20 +4,18 @@ import Product from '../models/Product.js';
 import Artisan from '../models/Artisan.js';
 import { buildWarmUrls, warmUrls } from '../utils/imageWarmup.js';
 
-// Pre-generates (and edge-caches) every preset the site will request for the
-// images already in the database, so first visitors never pay Cloudinary's
-// on-demand transformation cost. Safe to re-run any time: warm entries are
-// simply re-served.
-//
-//   node src/scripts/warmImages.js           # warm everything
-//   node src/scripts/warmImages.js --dry-run # print what would be warmed
-
+// WHERE USED: standalone ops script — `node src/scripts/warmImages.js [--dry-run]`.
+// HOW USED: reads image URLs already in Mongo, builds every preset derivative
+// URL and GETs them so Cloudinary edge-caches are warm before real visitors
+// arrive; safe to re-run any time; --dry-run only prints what would be warmed.
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/craftveda';
 const DRY_RUN = process.argv.includes('--dry-run');
 
+// HOW USED: gathers every image reference (product + artisan) the site will request.
 const collectAssets = async () => {
   const assets = [];
 
+  // QUERY: main — active products' image URLs (the ones shop pages display).
   const products = await Product.find({ isActive: true })
     .select('images')
     .lean();
@@ -25,6 +23,7 @@ const collectAssets = async () => {
     for (const url of product.images || []) assets.push({ url, role: 'product' });
   }
 
+  // QUERY: all artisan profile + cover images (artisans listing / store pages).
   const artisans = await Artisan.find({}).select('profileImage coverImage').lean();
   for (const artisan of artisans) {
     if (artisan.coverImage) assets.push({ url: artisan.coverImage, role: 'cover' });
@@ -34,6 +33,9 @@ const collectAssets = async () => {
   return assets;
 };
 
+// WHERE USED: entry point of the warm script.
+// HOW USED: connect → collect assets → warm preset URLs (unless --dry-run) →
+// report stats and close the connection.
 const run = async () => {
   await mongoose.connect(MONGO_URI);
 
@@ -72,7 +74,7 @@ const run = async () => {
   );
 
   await mongoose.connection.close();
-  // Fail loudly only when something could not be warmed — a cold entry would
+  // HOW USED: non-zero exit only when a preset failed — a cold entry would
   // just resurface as a slow first request.
   if (stats.failed > 0) process.exitCode = 1;
 };

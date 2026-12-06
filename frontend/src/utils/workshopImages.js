@@ -1,3 +1,11 @@
+// WHERE USED: Home page, GISearch page, and components/workshops/WorkshopImage.jsx.
+// HOW USED: WORKSHOP_PHOTOS is the keyed stock-photo/credit catalogue;
+// getWorkshopPhoto picks the matching entry for a workshop by craft keywords.
+
+// WHERE USED: Home (craft fallback map, gallery of all photos), GISearch
+// (craft-type photo lookup).
+// HOW USED: object keyed by default/textiles/pottery/woodwork — each entry
+// has image path, alt/craft text, and full CC attribution fields.
 export const WORKSHOP_PHOTOS = {
   default: {
     craft: 'Artisan at work',
@@ -41,6 +49,11 @@ export const WORKSHOP_PHOTOS = {
   },
 };
 
+// WHERE USED: Home (fallback photo for workshops), WorkshopImage.jsx (main
+// workshop thumbnail).
+// HOW USED: regex-matches craftType/title against textile/pottery/wood
+// keywords and returns the corresponding WORKSHOP_PHOTOS entry (default if
+// no match).
 export const getWorkshopPhoto = (workshop) => {
   const searchText = `${workshop?.craftType || ''} ${workshop?.title || ''}`.toLowerCase();
 

@@ -1,5 +1,10 @@
 import StarRating from './StarRating';
 
+// WHERE USED: ReviewsSection list and ArtisanProfile's review list.
+// HOW USED: one review article from a `review` object — avatar/initials,
+// stars, date, verified badge, title, comment, images, and an optional
+// Helpful vote button (`onHelpful` + `canVote` gate it).
+
 const shortDate = (iso) =>
   new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 

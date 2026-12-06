@@ -1,5 +1,10 @@
 import { NavLink } from 'react-router-dom';
 
+// WHERE USED: ArtisanDashboard, ArtisanOrders, ArtisanProducts,
+// ArtisanProductEdit, ArtisanWorkshops, ArtisanProfileEdit.
+// HOW USED: shared artisan page frame — eyebrow + title with an optional
+// `actions` slot, a NavLink tab bar, then the page `children`.
+
 const links = [
   { to: '/artisan/dashboard', label: 'Dashboard' },
   { to: '/artisan/products', label: 'My Products' },
@@ -8,6 +13,8 @@ const links = [
   { to: '/artisan/profile', label: 'My Profile' },
 ];
 
+// WHERE USED: the artisan pages listed above.
+// HOW USED: renders the title/actions row, nav tabs and `children` in a cream shell.
 // Shared layout for the artisan pages (mirrors AdminShell).
 export function ArtisanShell({ title, children, actions }) {
   return (

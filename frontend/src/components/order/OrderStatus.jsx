@@ -1,3 +1,8 @@
+// WHERE USED: Orders, OrderDetail, CustomerDashboard, ArtisanOrders and
+// ArtisanDashboard order tables.
+// HOW USED: two pill badges — pass a `status` string, get a colored pill with
+// the capitalized label; unknown statuses fall back to a neutral pill.
+
 // Shared status badges for customer-facing order pages.
 
 const ORDER_STATUS_STYLES = {
@@ -18,6 +23,8 @@ const PAYMENT_STATUS_STYLES = {
 
 const title = (value) => (value ? value.charAt(0).toUpperCase() + value.slice(1) : 'Unknown');
 
+// WHERE USED: everywhere an order's fulfillment state is listed.
+// HOW USED: renders ORDER_STATUS_STYLES colors for `status` (pending…cancelled).
 export const OrderStatusBadge = ({ status }) => (
   <span
     className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
@@ -28,6 +35,8 @@ export const OrderStatusBadge = ({ status }) => (
   </span>
 );
 
+// WHERE USED: everywhere an order's payment state is listed.
+// HOW USED: renders PAYMENT_STATUS_STYLES colors for `status` (pending/paid/failed/refunded).
 export const PaymentStatusBadge = ({ status }) => (
   <span
     className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${

@@ -11,6 +11,11 @@ import {
   storyHeroImage,
 } from '../../utils/story';
 
+// WHERE USED: /stories — public craft-stories listing route in App.jsx.
+// HOW USED: category pill filters plus pagination drive
+// craftStoryService.getAll GET /api/craft-stories; renders a hero, a featured
+// story card and a grid of StoryCards, each linking to /stories/:slug.
+
 const categories = [
   { value: '', label: 'All stories' },
   { value: 'history', label: 'History' },
@@ -24,6 +29,8 @@ const categories = [
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
+// WHERE USED: footer line of StoryCard and FeaturedStory.
+// HOW USED: prints craft type, region and published date as a small meta row.
 function StoryMeta({ story }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-faint">
@@ -46,6 +53,9 @@ function StoryMeta({ story }) {
   );
 }
 
+// WHERE USED: Stories page grid (remaining stories) and featured slot.
+// HOW USED: single story card — cover image, category badge, read time,
+// excerpt and a link to /stories/:slug.
 function StoryCard({ story }) {
   const to = `/stories/${story.slug}`;
 
@@ -94,6 +104,9 @@ function StoryCard({ story }) {
   );
 }
 
+// WHERE USED: top slot of the Stories listing (featured or first story).
+// HOW USED: large split-layout card linking to /stories/:slug with category,
+// read time, excerpt and StoryMeta.
 function FeaturedStory({ story }) {
   const to = `/stories/${story.slug}`;
 
@@ -147,6 +160,9 @@ function FeaturedStory({ story }) {
   );
 }
 
+// WHERE USED: /stories — public craft-stories listing route in App.jsx.
+// HOW USED: keeps page/category filter state, fetches stories, picks the
+// featured highlight, and renders hero + library with pagination.
 function Stories() {
   const [stories, setStories] = useState([]);
   const [page, setPage] = useState(1);
@@ -156,12 +172,14 @@ function Stories() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // HOW USED: loads a page of stories whenever page or category changes.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const params = { page, limit: 12 };
       if (category) params.category = category;
+      // QUERY: main — paginated story list, optionally filtered by category.
       const res = await craftStoryService.getAll(params);
       setStories(res.data.stories || []);
       setPages(res.data.pages || 0);
@@ -179,6 +197,8 @@ function Stories() {
     load();
   }, [load]);
 
+  // WHERE USED: category pill buttons above the grid (and empty-state reset).
+  // HOW USED: sets the category filter and jumps back to page 1.
   const changeCategory = (value) => {
     setCategory(value);
     setPage(1);

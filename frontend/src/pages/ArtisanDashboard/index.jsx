@@ -9,9 +9,19 @@ import ArtisanShell from '../../components/artisan/ArtisanShell';
 import ProductImage from '../../components/product/ProductImage';
 import { inr } from '../../utils/format';
 
+// WHERE USED: /artisan/dashboard — protected artisan home route in App.jsx.
+// HOW USED: reads useAuth for the greeting, loads stats via artisanService.myStats()
+// and renders ArtisanShell with stat cards, quick-action links and recent orders.
+
+// UI: Protected /artisan/dashboard page.
+// Calls /api/artisans/me/stats, built by countDocuments() and aggregate() queries
+// for products, orders, items sold and revenue of the logged-in artisan.
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
+// WHERE USED: "Studio shortcuts" grid inside ArtisanDashboard.
+// HOW USED: static link list to /artisan/products, /artisan/orders,
+// /artisan/workshops and /artisan/profile.
 const quickActions = [
   { label: 'Manage products', detail: 'Keep your catalogue fresh', icon: '◇', to: '/artisan/products' },
   { label: 'View orders', detail: 'See what customers bought', icon: '↗', to: '/artisan/orders' },
@@ -25,10 +35,14 @@ const ArtisanDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // WHERE USED: mount effect and the "Try again" retry button.
+  // HOW USED: fetches the artisan's dashboard numbers and maps them to the
+  // stat cards, recent orders and top-products sections below.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      // QUERY: main — aggregate stats (products, orders, revenue, rating) for the logged-in artisan.
       const res = await artisanService.myStats();
       setStats(res.data.stats);
     } catch (err) {

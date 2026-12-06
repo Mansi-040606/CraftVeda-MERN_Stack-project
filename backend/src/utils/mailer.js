@@ -1,20 +1,24 @@
 import nodemailer from 'nodemailer';
 import ApiError from './ApiError.js';
 
-// Reads the SMTP_* variables from process.env only and never logs them.
+// WHERE USED: controllers/passwordResetController.js (sendOtpEmail,
+// isMailerHealthy, redactMailerSecrets), middleware/errorHandler.js
+// (redactMailerSecrets), server.js (verifyMailer at startup).
+// HOW USED: sends password-reset OTP emails over SMTP, tracks SMTP health so
+// forgot-password can answer a uniform 503, and redacts credentials from any
+// text that is logged.
+
+// HOW USED: reads SMTP_* vars from process.env only and never logs them.
 export const isSmtpConfigured = () =>
   Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS && process.env.MAIL_FROM);
 
-// --- mailer health --------------------------------------------------------
-// Module-level flag: false once the startup verify() or an auth/connection
-// send failure proves SMTP unusable, back to true after the next successful
-// send. While false, forgot-password answers one uniform 503 for EVERY email
-// (existing or not) so the state never becomes an enumeration oracle.
+// HOW USED: module-level health flag — false once verify() or an auth/connection
+// send failure proves SMTP unusable, true again after a successful send.
 let mailerHealthy = true;
 export const isMailerHealthy = () => mailerHealthy;
 
-// Remove credentials from text that is about to be logged — SMTP errors can
-// echo the username in their response line; the password must never appear.
+// HOW USED: strips SMTP username/password out of text about to be logged —
+// SMTP errors can echo the username in their response line.
 export const redactMailerSecrets = (text) => {
   let out = String(text ?? '');
   const pass = process.env.SMTP_PASS;
@@ -24,6 +28,8 @@ export const redactMailerSecrets = (text) => {
   return out;
 };
 
+// HOW USED: error codes that prove the connection/auth path (not a content
+// problem) — these flip mailerHealthy off.
 const CONNECTION_OR_AUTH_CODES = new Set([
   'EAUTH', 'ECONNECTION', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT',
   'ESOCKET', 'EPIPE', 'EHOSTUNREACH', 'ENOTFOUND', 'EDNS'
@@ -31,11 +37,9 @@ const CONNECTION_OR_AUTH_CODES = new Set([
 const isConnectionOrAuthError = (err) =>
   CONNECTION_OR_AUTH_CODES.has(String(err?.code || ''));
 
-// --- test hooks (same pattern as GOOGLE_TOKEN_MOCK; never set in production) ---
-// MAILER_MOCK_VERIFY_FAIL=1              -> startup verify() fails
-// MAILER_MOCK_FAIL='a@b=EAUTH,c@d=EDATA' -> the FIRST send to each listed
-//                                           address throws an SMTP-like error
-//                                           with that code, later sends work
+// HOW USED: test-only env hooks (mirrors GOOGLE_TOKEN_MOCK / CLOUDINARY_MOCK);
+// never set in production. MAILER_MOCK_VERIFY_FAIL=1 fails startup verify();
+// MAILER_MOCK_FAIL='a@b=EAUTH,...' fails the FIRST send to each listed address.
 const mockFailCodes = () => {
   const map = new Map();
   for (const entry of String(process.env.MAILER_MOCK_FAIL || '').split(',')) {
@@ -46,13 +50,15 @@ const mockFailCodes = () => {
 };
 
 const mockFiredOnce = new Set();
+// HOW USED: returns a one-shot SMTP-like error for mocked addresses so tests
+// can prove server-side logs redact credentials.
 const mockSendFailure = (email) => {
   const key = String(email).toLowerCase();
   const code = mockFailCodes().get(key);
   if (!code || mockFiredOnce.has(key)) return null;
   mockFiredOnce.add(key);
-  // Real SMTP auth rejections quote the username — include it so the tests
-  // can prove the server-side log redacts credentials.
+  // HOW USED: real SMTP auth rejections quote the username — include it so
+  // tests can prove redactMailerSecrets strips it from logs.
   const message = code === 'EAUTH'
     ? `535 5.7.8 <${process.env.SMTP_USER || 'unknown-user'}>: Username and Password not accepted. Learn more at https://support.google.com/mail/answer/6592`
     : '451-4.3.0 Temporary local problem while sending. Please try again later.';
@@ -63,6 +69,8 @@ const mockSendFailure = (email) => {
 };
 
 let transporter;
+// HOW USED: lazy singleton nodemailer transport; bounded timeouts so an
+// unreachable SMTP host can never hang the server for minutes.
 const getTransporter = () => {
   if (!transporter) {
     const port = Number(process.env.SMTP_PORT || 587);
@@ -70,8 +78,6 @@ const getTransporter = () => {
       host: process.env.SMTP_HOST,
       port,
       secure: port === 465,
-      // Bound the startup verify() (and every send) so an unreachable SMTP
-      // host can never hang the server for minutes.
       connectionTimeout: 5000,
       greetingTimeout: 5000,
       auth: {
@@ -83,9 +89,9 @@ const getTransporter = () => {
   return transporter;
 };
 
-// One-shot SMTP health check, called from server.js before listen().
-// Never throws: on failure it logs a single clear warning (credentials
-// redacted, never the password) and flags the mailer unhealthy.
+// WHERE USED: server.js — awaited once before app.listen().
+// HOW USED: one-shot SMTP health check; never throws, logs a single redacted
+// warning on failure and flags mailerHealthy false.
 export const verifyMailer = async () => {
   try {
     if (process.env.MAILER_MOCK_VERIFY_FAIL) {
@@ -93,11 +99,11 @@ export const verifyMailer = async () => {
       console.warn('[mailer] SMTP not usable: mock verify failure (MAILER_MOCK_VERIFY_FAIL)');
       return;
     }
-    // E2E runs must never open a real SMTP connection.
+    // HOW USED: E2E/test runs must never open a real SMTP connection.
     if (process.env.NODE_ENV === 'test') return;
     if (!isSmtpConfigured()) {
-      // development keeps the print-the-code fallback below; production
-      // cannot send at all, so flag it immediately.
+      // HOW USED: development keeps the print-the-code fallback; production
+      // cannot send at all, so flag the mailer unhealthy immediately.
       if (process.env.NODE_ENV === 'production') {
         mailerHealthy = false;
         console.warn('[mailer] SMTP not usable: SMTP is not configured');
@@ -113,6 +119,7 @@ export const verifyMailer = async () => {
   }
 };
 
+// HOW USED: builds the plain-text + branded HTML OTP email payload.
 const buildMail = (email, otp) => ({
   from: process.env.MAIL_FROM,
   to: email,
@@ -165,14 +172,11 @@ const buildMail = (email, otp) => ({
 </html>`
 });
 
-// Sends the 6-digit code by email.
-//  - SMTP configured: sends it. The OTP is NEVER written to the console here.
-//  - SMTP missing + development: prints a clear warning and the OTP to the
-//    server console so the flow can be tested locally without SMTP.
-//  - SMTP missing + production: throws a uniform 503.
-// Any send error is rethrown for the caller to handle; auth/connection
-// errors flip mailerHealthy off, a successful send flips it back on.
-// Returns true when the email was handed to SMTP.
+// WHERE USED: passwordResetController.js forgot-password flow (and tests).
+// HOW USED: sends the 6-digit OTP — SMTP configured → sendMail (OTP never
+// logged); SMTP missing + development → print OTP locally; missing +
+// production → uniform 503 ApiError. Auth/connection errors flip
+// mailerHealthy off; success flips it on. Returns true when handed to SMTP.
 export const sendOtpEmail = async (email, otp) => {
   const mock = mockSendFailure(email);
   if (mock) {
@@ -188,7 +192,7 @@ export const sendOtpEmail = async (email, otp) => {
     console.warn('[mailer] SMTP is not configured (SMTP_HOST / SMTP_USER / SMTP_PASS / MAIL_FROM are empty).');
     console.warn('[mailer] Not in production — printing the code below so the flow can be tested locally.');
     console.log(`[mailer] OTP for ${email}: ${otp}`);
-    mailerHealthy = true; // this mode "sent" the code — healthy by definition
+    mailerHealthy = true; // HOW USED: print fallback "sent" the code — healthy by definition
     return false;
   }
 

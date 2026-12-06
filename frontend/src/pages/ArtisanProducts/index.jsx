@@ -7,6 +7,11 @@ import { productService } from '../../services/productService';
 import { inr } from '../../utils/format';
 import ProductImage from '../../components/product/ProductImage';
 
+// WHERE USED: /artisan/products — protected artisan catalogue route in App.jsx.
+// HOW USED: paginated/searchable table of the artisan's own products via
+// productService.getMine(); inline forms and buttons create, edit, restock,
+// activate/deactivate and delete listings inside ArtisanShell.
+
 const CATEGORIES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other'];
 
 const emptyForm = {
@@ -59,12 +64,16 @@ function ArtisanProducts() {
 
   const [stockDraft, setStockDraft] = useState({});
 
+  // WHERE USED: on mount, search/Enter key, Search button, and after mutations.
+  // HOW USED: loads one page of the artisan's products (with search filter)
+  // and seeds the inline stock-draft inputs in the table.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const params = { page, limit: 10 };
       if (search) params.search = search;
+      // QUERY: main — paginated list of products owned by the logged-in artisan.
       const res = await productService.getMine(params);
       setProducts(res.data.products || []);
       setPages(res.data.pages || 0);
@@ -94,8 +103,9 @@ function ArtisanProducts() {
     setShowForm(false);
   };
 
-  // Creating is only step one: the product document is created here (with its
-  // basics), then the artisan is taken to the edit page for photos + details.
+  // WHERE USED: "Add Product" inline form submit.
+  // HOW USED: validates, creates the product with basics, then navigates to
+  // the edit page for photos/details (falls back to reloading the list).
   const save = async (e) => {
     e.preventDefault();
     const problem = validateForm(form);
@@ -106,6 +116,7 @@ function ArtisanProducts() {
 
     setSaving(true);
     try {
+      // QUERY: main — create a new product owned by the logged-in artisan.
       const res = await productService.create(buildPayload(form));
       const id = res.data.product?._id;
       toast.success('Product created — now add photos and details');
@@ -122,9 +133,12 @@ function ArtisanProducts() {
     }
   };
 
+  // WHERE USED: Active/Inactive toggle button in each table row.
+  // HOW USED: flips isActive on the product, then reloads the list.
   const toggleActive = async (product) => {
     setBusyId(product._id);
     try {
+      // QUERY: main — toggle shop visibility (isActive) for one product.
       await productService.patch(product._id, { isActive: !product.isActive });
       toast.success(product.isActive ? 'Product deactivated' : 'Product activated');
       load();
@@ -135,6 +149,9 @@ function ArtisanProducts() {
     }
   };
 
+  // WHERE USED: inline stock input + Save button in each table row.
+  // HOW USED: validates the draft as a non-negative integer, patches stock,
+  // then reloads the list.
   const saveStock = async (product) => {
     const value = Number(stockDraft[product._id]);
     if (!Number.isInteger(value) || value < 0) {
@@ -143,6 +160,7 @@ function ArtisanProducts() {
     }
     setBusyId(product._id);
     try {
+      // QUERY: main — update stock quantity for one product.
       await productService.patch(product._id, { stock: value });
       toast.success('Stock updated');
       load();
@@ -153,10 +171,13 @@ function ArtisanProducts() {
     }
   };
 
+  // WHERE USED: Delete button in each table row (with confirm).
+  // HOW USED: deletes the product and reloads the list.
   const remove = async (product) => {
     if (!window.confirm(`Delete "${product.name}"? This cannot be undone.`)) return;
     setBusyId(product._id);
     try {
+      // QUERY: main — permanently delete one of the artisan's products.
       await productService.delete(product._id);
       toast.success('Product deleted');
       load();

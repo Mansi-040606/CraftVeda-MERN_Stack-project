@@ -3,6 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { artisanApplicationService } from '../../services/artisanApplicationService';
 
+// WHERE USED: /become-artisan — protected CUSTOMER route in App.jsx.
+// HOW USED: checks for an existing application via
+// artisanApplicationService.getMyApplication() (shows status card if found),
+// otherwise submits the application form with submitApplication() and returns
+// to /customer/dashboard; reads useAuth for the current user.
 const BecomeArtisan = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -23,12 +28,18 @@ const BecomeArtisan = () => {
     portfolio: ''
   });
 
+  // HOW USED: on mount — fetch any prior application so the page can show the
+  // status card instead of a fresh form.
   useEffect(() => {
     checkExistingApplication();
   }, []);
 
+  // WHERE USED: called once on mount.
+  // HOW USED: loads the user's application if one exists (404 is ignored as
+  // "no application yet") and finishes the loading state.
   const checkExistingApplication = async () => {
     try {
+      // QUERY: main — the logged-in customer's artisan application, if any.
       const response = await artisanApplicationService.getMyApplication();
       if (response.data.success) {
         setExistingApplication(response.data.application);
@@ -42,10 +53,14 @@ const BecomeArtisan = () => {
     }
   };
 
+  // HOW USED: keeps application form fields in sync with their inputs.
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
+  // WHERE USED: "Submit Application" form submit.
+  // HOW USED: normalises comma-separated lists and location fields, posts the
+  // application, then navigates back to /customer/dashboard on success.
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -65,6 +80,7 @@ const BecomeArtisan = () => {
         }
       };
 
+      // QUERY: main — create the customer's artisan application for admin review.
       const response = await artisanApplicationService.submitApplication(data);
       if (response.data.success) {
         navigate('/customer/dashboard');

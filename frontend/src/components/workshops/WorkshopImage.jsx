@@ -1,6 +1,9 @@
 import ProductImage from '../product/ProductImage';
 import { getWorkshopPhoto } from '../../utils/workshopImages';
 
+// WHERE USED: Workshops list cards and the WorkshopDetail hero.
+// HOW USED: takes a `workshop` (+ className/width/height); shows the workshop's
+// first uploaded image, falling back to a stock photo from getWorkshopPhoto.
 export default function WorkshopImage({ workshop, className = '', width = 640, height = 400 }) {
   const photo = getWorkshopPhoto(workshop);
   const uploadedImage = workshop.images?.[0];
@@ -14,18 +17,6 @@ export default function WorkshopImage({ workshop, className = '', width = 640, h
         w={width}
         h={height}
       />
-      {!uploadedImage && (
-        <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-x-1 bg-ink/75 px-3 py-2 text-[10px] leading-4 text-white">
-          <a href={photo.source} target="_blank" rel="noreferrer" className="hover:underline">
-            Photo: {photo.creator}
-          </a>
-          <span aria-hidden="true">·</span>
-          <a href={photo.licenseUrl} target="_blank" rel="noreferrer" className="hover:underline">
-            {photo.license}
-          </a>
-          <span>· Cropped for display</span>
-        </div>
-      )}
     </div>
   );
 }

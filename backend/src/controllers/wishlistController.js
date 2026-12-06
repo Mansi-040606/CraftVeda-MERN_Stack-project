@@ -6,9 +6,11 @@ import { assertPurchasable, applyCartAdd, buildCart } from './cartController.js'
 const PRODUCT_SELECT = 'name price images stock isActive artisan';
 const ARTISAN_SELECT = 'businessName';
 
-// Build the wishlist payload: populated product details.
-// Products that no longer exist are filtered out of the response.
+// HOW USED: populate the wishlist id list with product + artisan details and
+// drop ids of products that no longer exist.
 const buildWishlist = async (user) => {
+
+  // QUERY: main — populate wishlist product ids stored on the User document.
   await User.populate(user, {
     path: 'wishlist',
     select: PRODUCT_SELECT,
@@ -19,13 +21,16 @@ const buildWishlist = async (user) => {
   return { items, total: items.length };
 };
 
-// GET /api/wishlist
+// WHERE USED: GET /api/wishlist — /wishlist page.
+// HOW USED: returns the logged-in user's populated wishlist payload.
 export const getWishlist = catchAsync(async (req, res) => {
   const wishlist = await buildWishlist(req.user);
   res.json({ success: true, ...wishlist });
 });
 
-// POST /api/wishlist/:productId — add, never duplicated
+// WHERE USED: POST /api/wishlist/:productId — wishlist button on /product/:id.
+// HOW USED: verifies the product is purchasable, appends its id only when not
+// already present, saves, then rebuilds the wishlist payload.
 export const addToWishlist = catchAsync(async (req, res) => {
   const { productId } = req.params;
 
@@ -34,6 +39,8 @@ export const addToWishlist = catchAsync(async (req, res) => {
   const alreadyWishlisted = req.user.wishlist.some((id) => String(id) === String(product._id));
   if (!alreadyWishlisted) {
     req.user.wishlist.push(product._id);
+
+    // QUERY: main — persist the new wishlist id on the User document.
     await req.user.save();
   }
 
@@ -45,7 +52,9 @@ export const addToWishlist = catchAsync(async (req, res) => {
   });
 });
 
-// DELETE /api/wishlist/:productId — remove one item
+// WHERE USED: DELETE /api/wishlist/:productId — remove button on /wishlist.
+// HOW USED: 404 when the id is not wishlisted, otherwise splices it out,
+// saves, and returns the rebuilt wishlist.
 export const removeFromWishlist = catchAsync(async (req, res) => {
   const { productId } = req.params;
 
@@ -53,15 +62,19 @@ export const removeFromWishlist = catchAsync(async (req, res) => {
   if (index === -1) throw new ApiError(404, 'Product is not in your wishlist');
 
   req.user.wishlist.splice(index, 1);
+
+  // QUERY: main — persist the removed wishlist id on the User document.
   await req.user.save();
 
   const wishlist = await buildWishlist(req.user);
   res.json({ success: true, message: 'Removed from wishlist', ...wishlist });
 });
 
-// POST /api/wishlist/:productId/move-to-cart
-// The wishlist entry is only removed after the cart accepts the item,
-// so a failed move (e.g. out of stock) leaves the wishlist untouched.
+// WHERE USED: POST /api/wishlist/:productId/move-to-cart — move button on
+// /wishlist (and product-detail quick actions).
+// HOW USED: checks wishlist membership, validates the product for the cart,
+// applies the cart line, removes the wishlist entry, then saves once — a
+// failed move (e.g. out of stock) leaves the wishlist untouched.
 export const moveToCart = catchAsync(async (req, res) => {
   const { productId } = req.params;
   const quantity = Number(req.body.quantity || 1);
@@ -69,12 +82,13 @@ export const moveToCart = catchAsync(async (req, res) => {
   const inWishlist = req.user.wishlist.some((id) => String(id) === String(productId));
   if (!inWishlist) throw new ApiError(404, 'Product is not in your wishlist');
 
-  // Validates existence, availability and the own-product rule.
   const product = await assertPurchasable(req.user, productId, 'cart');
   applyCartAdd(req.user, product, quantity);
 
   const index = req.user.wishlist.findIndex((id) => String(id) === String(productId));
   req.user.wishlist.splice(index, 1);
+
+  // QUERY: main — persist cart addition and wishlist removal in one save.
   await req.user.save();
 
   const cart = await buildCart(req.user);

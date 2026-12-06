@@ -1,9 +1,12 @@
 import { query } from 'express-validator';
 
+// HOW USED: allowed orderStatus values for the artisan orders query chain.
 const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
 
-// Rules for GET /api/artisans/me/orders — paginated list of orders that
-// contain this artisan's products.
+// WHERE USED: GET /api/artisans/me/orders — paginated list of orders that
+// contain this artisan's products (artisans.js getMyOrders).
+// HOW USED: query chain run by `validate` — page/limit bounds and an optional
+// orderStatus filter from the allowed list.
 export const myOrdersQueryValidators = [
   query('page')
     .optional()

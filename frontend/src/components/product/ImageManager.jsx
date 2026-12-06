@@ -3,6 +3,12 @@ import { toast } from '../Toast';
 import { productService } from '../../services/productService';
 import ProductImage from './ProductImage';
 
+// WHERE USED: ArtisanProductEdit — the image section of the product form.
+// HOW USED: controlled manager: parent owns `images` (saved urls) and `files`
+// (pending File[]); shows drag-to-reorder/delete/make-cover on saved images,
+// previews of pending files, and a drop zone (max 6, 2 MB, JPG/PNG/WebP).
+// New files upload when the artisan saves the product.
+
 const MAX_BYTES = 2 * 1024 * 1024; // 2 MB, mirrors the backend
 const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp'];
 const ACCEPT_ATTR = 'image/jpeg,image/png,image/webp';
@@ -51,6 +57,8 @@ export default function ImageManager({
     return previewsRef.current.get(file);
   };
 
+  // HOW USED: validates type/size/count for dropped or picked files, toasts
+  // the rejects and pushes accepted ones into `files` via onFilesChange.
   const addFiles = (incoming) => {
     const accepted = [];
     for (const file of incoming) {
@@ -82,6 +90,8 @@ export default function ImageManager({
     onFilesChange(next);
   };
 
+  // HOW USED: drops a pending file (revoking its object URL); without a
+  // productId it also removes a saved url from `images`.
   const removeSaved = async (url) => {
     if (!productId) {
       onImagesChange(images.filter((u) => u !== url));
@@ -89,6 +99,7 @@ export default function ImageManager({
     }
     setBusy(true);
     try {
+      // QUERY: main — delete one saved image from the product on the server.
       await productService.deleteImage(productId, url);
       onImagesChange(images.filter((u) => u !== url));
       toast.success('Image removed');
@@ -99,6 +110,7 @@ export default function ImageManager({
     }
   };
 
+  // HOW USED: optimistic reorder of saved images; rolls back + toasts on failure.
   const move = async (from, to) => {
     if (to < 0 || to >= images.length || from === to) return;
     const next = [...images];
@@ -110,6 +122,7 @@ export default function ImageManager({
     if (!productId) return;
     setBusy(true);
     try {
+      // QUERY: main — persist the new order of the product's saved images.
       await productService.reorderImages(productId, next);
     } catch (err) {
       onImagesChange(images);

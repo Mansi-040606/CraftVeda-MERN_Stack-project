@@ -3,6 +3,12 @@ import StarRating from './StarRating';
 import { reviewService } from '../../services/reviewService';
 import { errMsg, toast } from '../Toast';
 
+// WHERE USED: ReviewsSection — rendered only when the server said
+// reviewability.allowed === true.
+// HOW USED: star picker + optional title + comment form for `productId`;
+// validates (≥1 star, ≥5 chars), posts the review, resets itself and calls
+// `onSubmitted()` so the parent reloads the list.
+
 // "Write a review" form. Rendered by ProductDetail only when the server
 // said reviewability.allowed === true.
 function ReviewForm({ productId, onSubmitted }) {
@@ -22,6 +28,7 @@ function ReviewForm({ productId, onSubmitted }) {
 
     setSubmitting(true);
     try {
+      // QUERY: main — create a review (rating/title/comment) for this product.
       await reviewService.create({
         product: productId,
         rating,

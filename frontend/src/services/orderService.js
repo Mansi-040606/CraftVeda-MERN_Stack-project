@@ -1,19 +1,31 @@
 import api from './api';
 
+// WHERE USED: Orders, OrderDetail, Checkout, CustomerDashboard pages.
+// HOW USED: axios wrappers for order CRUD plus Razorpay create/verify helpers.
 export const orderService = {
+  // QUERY: main — customer order history list (/orders).
   getAll: (params) => api.get('/orders', { params }),
+
+  // QUERY: main — single order detail (/order/:id).
   getById: (id) => api.get(`/orders/${id}`),
+
+  // QUERY: main — place order from /checkout submit.
   create: (data) => api.post('/orders', data),
+
+  // QUERY: main — cancel an order from /order/:id (pre-ship only).
   cancel: (id) => api.put(`/orders/${id}/cancel`),
-  // Payment flow: create a Razorpay order for an existing CraftVeda order, then verify it.
+
+  // QUERY: main — create a Razorpay order for an existing CraftVeda order.
   createPayment: (data) => api.post('/payments/create-order', data),
+
+  // QUERY: main — verify Razorpay signature after checkout closes.
   verifyPayment: (data) => api.post('/payments/verify', data),
 };
 
 const RAZORPAY_SCRIPT = 'https://checkout.razorpay.com/v1/checkout.js';
 
-// Loads the Razorpay checkout script exactly once and resolves with the constructor.
-// Rejects (never hangs) when the script is blocked or takes too long.
+// WHERE USED: Checkout page (inline) and runRazorpayPayment helper.
+// HOW USED: inject checkout.js once; resolve constructor or reject on block/timeout.
 export const loadRazorpay = () =>
   new Promise((resolve, reject) => {
     if (window.Razorpay) {
@@ -52,8 +64,10 @@ export const loadRazorpay = () =>
     );
   });
 
-// Shared Razorpay flow for orders, donations, and workshop bookings.
+// WHERE USED: Donate, MyBookings, OrderDetail, WorkshopDetail payment buttons.
+// HOW USED: create Razorpay order, open checkout, verify signature on success.
 export const runRazorpayPayment = async ({ referenceType, referenceId, description, user }) => {
+  // QUERY: main — create Razorpay order for the given CraftVeda reference.
   const payRes = await orderService.createPayment({ referenceType, referenceId });
   if (payRes.data.alreadyPaid) return payRes.data;
   const { key, razorpayOrderId, amount, currency } = payRes.data;
@@ -86,6 +100,7 @@ export const runRazorpayPayment = async ({ referenceType, referenceId, descripti
         if (settled) return;
         settled = true;
         try {
+          // QUERY: main — verify signature server-side after successful checkout.
           const verifyRes = await orderService.verifyPayment({
             razorpay_order_id: response.razorpay_order_id,
             razorpay_payment_id: response.razorpay_payment_id,

@@ -9,9 +9,16 @@ import ProductImage from '../../components/product/ProductImage';
 import StoryImageCredit from '../../components/stories/StoryImageCredit';
 import { WORKSHOP_PHOTOS } from '../../utils/workshopImages';
 
+// WHERE USED: /gi-search — public GI tag search/browse route in App.jsx.
+// HOW USED: filter form (search/state/type) drives giTagService.getAll()
+// pagination; "Explore this tradition" opens a detail modal via
+// giTagService.getById() plus artisanService.getById/getProducts for linked
+// artisans and products, with links to /artisan/:id and /product/:id.
+
 // Must match the allowed list in backend/src/routes/giTags.js
 const GI_TYPES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other'];
 
+// HOW USED: picks a category emoji for a GI tag's type badge.
 const typeEmoji = (type = '') => {
   const t = type.toLowerCase();
   if (t.includes('textile')) return '🧵';
@@ -23,6 +30,7 @@ const typeEmoji = (type = '') => {
   return '💎';
 };
 
+// HOW USED: picks a stock workshop photo (with credit) matching the tag's craft.
 const getGITagPhoto = (giTag) => {
   const craft = `${giTag.type || ''} ${giTag.name || ''}`.toLowerCase();
   if (/textile|weav|block|print|bandhani/.test(craft)) return WORKSHOP_PHOTOS.textiles;
@@ -46,6 +54,9 @@ function GISearch() {
 
   const [selected, setSelected] = useState(null);
 
+  // WHERE USED: on mount, filter apply, page change and the retry button.
+  // HOW USED: loads one page of GI tags with the applied search/state/type
+  // filters and fills the card grid + count header.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -54,6 +65,7 @@ function GISearch() {
       if (applied.search) params.search = applied.search;
       if (applied.state) params.state = applied.state;
       if (applied.type) params.type = applied.type;
+      // QUERY: main — paginated GI tags with search/state/type filters.
       const res = await giTagService.getAll(params);
       setGITags(res.data.giTags || []);
       setPages(res.data.pages || 0);
@@ -71,6 +83,8 @@ function GISearch() {
     load();
   }, [load]);
 
+  // WHERE USED: filter form submit ("Find crafts").
+  // HOW USED: commits the input values as applied filters and resets to page 1.
   const applyFilters = (e) => {
     e.preventDefault();
     setPage(1);
@@ -81,6 +95,8 @@ function GISearch() {
     });
   };
 
+  // WHERE USED: "Reset" button and the empty-state "Reset filters" button.
+  // HOW USED: clears inputs and applied filters, returning to page 1 of all tags.
   const clearFilters = () => {
     setSearchInput('');
     setStateInput('');
@@ -89,14 +105,20 @@ function GISearch() {
     setApplied({ search: '', state: '', type: '' });
   };
 
+  // WHERE USED: "Explore this tradition" button on each GI card.
+  // HOW USED: opens the detail modal, then loads the full tag plus up to 3
+  // linked artisans and up to 6 of their products (allSettled so partial
+  // failures still render).
   const openDetail = async (giTag) => {
     setSelected({ ...giTag, detailLoading: true, artisans: [], products: [], detailError: null });
     try {
+      // QUERY: main — full GI tag document with linked artisan/product ids.
       const res = await giTagService.getById(giTag._id);
       const full = res.data.giTag;
 
       const artisanIds = (full.artisans || []).slice(0, 3);
       const artisanResults = await Promise.allSettled(
+        // QUERY: main — artisan profiles linked to this GI tag (first 3).
         artisanIds.map((id) => artisanService.getById(id))
       );
       const linkedArtisans = artisanResults
@@ -105,6 +127,7 @@ function GISearch() {
         .filter(Boolean);
 
       const productResults = await Promise.allSettled(
+        // QUERY: main — product listings of each linked artisan (deduped, first 6).
         linkedArtisans.map((a) => artisanService.getProducts(a._id))
       );
       const seen = new Set();

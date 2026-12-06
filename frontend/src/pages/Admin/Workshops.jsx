@@ -2,9 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import adminApi from '../../services/adminApi';
 import { toast, errMsg } from '../../components/Toast';
 import { AdminShell, Loading, ErrorState, EmptyState, Pager } from '../../components/admin/AdminShell';
+import { formatWorkshopAddress } from '../../utils/workshop';
 
 const inr = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 
+// WHERE USED: /admin/workshops — workshop management (App.jsx).
+// HOW USED: AdminShell workshop table with search and active toggle; adminApi.workshops() to list, patchWorkshop() to activate/deactivate.
 function AdminWorkshops() {
   const [workshops, setWorkshops] = useState([]);
   const [page, setPage] = useState(1);
@@ -21,6 +24,7 @@ function AdminWorkshops() {
     try {
       const params = { page, limit: 10 };
       if (search) params.search = search;
+      // QUERY: main — paginated workshops with optional search.
       const res = await adminApi.workshops(params);
       setWorkshops(res.data.workshops || []);
       setPages(res.data.pages || 0);
@@ -38,9 +42,12 @@ function AdminWorkshops() {
     load();
   }, [load]);
 
+  // WHERE USED: Active/Inactive toggle button in each workshop row.
+  // HOW USED: flip isActive via patch and reload the list.
   const toggle = async (workshop) => {
     setBusyId(workshop._id);
     try {
+      // QUERY: main — activate or deactivate a workshop.
       await adminApi.patchWorkshop(workshop._id, { isActive: !workshop.isActive });
       toast.success(workshop.isActive ? 'Workshop hidden' : 'Workshop activated');
       load();
@@ -80,6 +87,7 @@ function AdminWorkshops() {
             <thead>
               <tr className="text-left text-ink-soft border-b border-ink/10">
                 <th className="p-3">Workshop</th>
+                <th className="p-3">Venue &amp; sessions</th>
                 <th className="p-3">Artisan</th>
                 <th className="p-3">Level</th>
                 <th className="p-3">Price</th>
@@ -93,6 +101,14 @@ function AdminWorkshops() {
                   <td className="p-3 font-medium text-ink">
                     {workshop.title}
                     <span className="block text-xs text-ink-faint">{workshop.craftType}</span>
+                  </td>
+                  <td className="p-3 text-xs text-ink-soft">
+                    <span className="block">{formatWorkshopAddress(workshop.location) || workshop.location?.type || '—'}</span>
+                    {(workshop.schedule || []).map((slot, index) => (
+                      <span key={`${slot.date}-${index}`} className="mt-1 block text-ink-faint">
+                        {new Date(slot.date).toLocaleDateString('en-IN')} · {slot.startTime}–{slot.endTime} IST
+                      </span>
+                    ))}
                   </td>
                   <td className="p-3 text-terracotta-dark">{workshop.artisan?.businessName || '—'}</td>
                   <td className="p-3 text-terracotta-dark">{workshop.level}</td>

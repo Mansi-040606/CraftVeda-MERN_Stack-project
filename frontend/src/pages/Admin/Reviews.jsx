@@ -3,6 +3,8 @@ import adminApi from '../../services/adminApi';
 import { toast, errMsg } from '../../components/Toast';
 import { AdminShell, Loading, ErrorState, EmptyState, Pager } from '../../components/admin/AdminShell';
 
+// WHERE USED: /admin/reviews — review moderation (App.jsx).
+// HOW USED: AdminShell review list with approval filter; adminApi.reviews() to load, patchReview() to approve or hide.
 function AdminReviews() {
   const [reviews, setReviews] = useState([]);
   const [page, setPage] = useState(1);
@@ -19,6 +21,7 @@ function AdminReviews() {
     try {
       const params = { page, limit: 10 };
       if (isApproved) params.isApproved = isApproved;
+      // QUERY: main — paginated reviews with optional approval filter.
       const res = await adminApi.reviews(params);
       setReviews(res.data.reviews || []);
       setPages(res.data.pages || 0);
@@ -36,9 +39,12 @@ function AdminReviews() {
     load();
   }, [load]);
 
+  // WHERE USED: Hide/Approve button on each review card.
+  // HOW USED: flip isApproved via patch and reload the list.
   const toggle = async (review) => {
     setBusyId(review._id);
     try {
+      // QUERY: main — approve or hide a review.
       await adminApi.patchReview(review._id, { isApproved: !review.isApproved });
       toast.success(review.isApproved ? 'Review hidden' : 'Review approved');
       load();

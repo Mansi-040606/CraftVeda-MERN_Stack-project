@@ -3,6 +3,14 @@ import { useCart } from '../../context/CartContext';
 import { inr } from '../../utils/format';
 import ProductImage from '../../components/product/ProductImage';
 
+// WHERE USED: /cart — protected CUSTOMER/ARTISAN route in App.jsx (Header cart
+// link, add-to-cart flows).
+// HOW USED: renders the CartContext cart (GET/PUT/DELETE /api/cart via
+// cartService): quantity +/- and Remove call updateQuantity/removeFromCart,
+// Clear Cart calls clearCart, and "Proceed to Checkout" navigates to /checkout.
+
+// UI: Protected /cart page.
+// Uses GET/PUT/DELETE /api/cart APIs and GET-populated User.cart products.
 function Cart() {
   const { cart, loading, loadError, reload, updateQuantity, removeFromCart, clearCart } = useCart();
   const navigate = useNavigate();
@@ -11,6 +19,9 @@ function Cart() {
   const availableCount = cart.availableCount || 0;
   const unavailableCount = cart.unavailableCount || 0;
 
+  // WHERE USED: +/- buttons on each editable cart line.
+  // HOW USED: clamps the next quantity to 1..stock and asks CartContext to
+  // update it; reloads the cart if the server rejects the change (stale stock).
   const changeQuantity = async (item, delta) => {
     const product = item.product;
     if (!product) return;
@@ -22,6 +33,9 @@ function Cart() {
     if (!ok) reload();
   };
 
+  // WHERE USED: "Remove" button on a cart line.
+  // HOW USED: removes by productId (even if the product doc is gone) and
+  // reloads on failure.
   const remove = async (item) => {
     // productId survives even when the product itself was deleted.
     const id = item.productId || item.product?._id;
@@ -30,6 +44,8 @@ function Cart() {
     if (!ok) reload();
   };
 
+  // WHERE USED: "Clear Cart" button in the page header (with confirm).
+  // HOW USED: empties the whole cart through CartContext, reloading on failure.
   const handleClear = async () => {
     if (!window.confirm('Remove all items from your cart?')) return;
     const ok = await clearCart();

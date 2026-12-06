@@ -5,6 +5,10 @@ import { toast, errMsg } from '../../components/Toast';
 import { OrderStatusBadge, PaymentStatusBadge } from '../../components/order/OrderStatus';
 import { inr } from '../../utils/format';
 
+// WHERE USED: /orders — protected route (CUSTOMER/ARTISAN) in App.jsx.
+// HOW USED: paginated order-history list for the current user via
+// orderService.getAll; each card shows totals and status badges and links to
+// /order/:id. Retry re-runs the fetch, pagination buttons change page.
 function Orders() {
   const [orders, setOrders] = useState([]);
   const [page, setPage] = useState(1);
@@ -12,8 +16,11 @@ function Orders() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // HOW USED: fetches the current page of orders whenever page changes;
+  // failures set the inline error state and fire a toast.
   const load = useCallback(async () => {
     try {
+      // QUERY: main — one page (10 per) of the user's orders.
       const res = await orderService.getAll({ page, limit: 10 });
       setOrders(res.data.orders || []);
       setPages(res.data.pages || 0);
@@ -31,13 +38,16 @@ function Orders() {
     load();
   }, [load]);
 
-  // Show the skeleton while (re)loading — called from event handlers only.
+  // WHERE USED: "Retry" button in the error card.
+  // HOW USED: shows the skeleton again and re-runs load() — event handlers only.
   const reload = () => {
     if (loading) return;
     setLoading(true);
     load();
   };
 
+  // WHERE USED: Previous/Next pagination buttons.
+  // HOW USED: guards against double-clicks, then updates page so load() refetches.
   const goToPage = (nextPage) => {
     if (loading || nextPage === page) return;
     setLoading(true);
@@ -96,6 +106,8 @@ function Orders() {
           </div>
         )}
 
+        {/* HOW USED: one card per order — number, date, item count, total,
+            order/payment badges, and a View Details link to /order/:id. */}
         {!loading && !error && orders.length > 0 && (
           <>
             <div className="space-y-4">

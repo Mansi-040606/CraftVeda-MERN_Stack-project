@@ -13,6 +13,11 @@ const emptyAddress = {
   country: 'India',
 };
 
+// WHERE USED: /profile — protected route (CUSTOMER/ARTISAN/ADMIN) in App.jsx.
+// HOW USED: account settings page — reads the session from AuthContext and
+// saves changes through authService.updateProfile, authService.uploadAvatar
+// and authService.changePassword; successful updates merge into the context
+// via updateUser. Renders avatar card, personal/address form and password form.
 function Profile() {
   const { user, updateUser } = useAuth();
 
@@ -31,6 +36,8 @@ function Profile() {
   });
   const [savingPassword, setSavingPassword] = useState(false);
 
+  // HOW USED: seeds the form from the AuthContext user whenever it loads or
+  // changes (e.g. after updateUser).
   useEffect(() => {
     if (!user) return;
     setForm({
@@ -57,6 +64,9 @@ function Profile() {
     }));
   };
 
+  // WHERE USED: "Save Profile" submit on the personal details/address form.
+  // HOW USED: validates name and 6-digit PIN, then persists the profile and
+  // merges the returned user into AuthContext so the header updates at once.
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (!form.name.trim()) {
@@ -70,6 +80,7 @@ function Profile() {
 
     setSavingProfile(true);
     try {
+      // QUERY: main — update name, phone and default shipping address.
       const res = await authService.updateProfile({
         name: form.name.trim(),
         phone: form.phone.trim(),
@@ -92,9 +103,12 @@ function Profile() {
     }
   };
 
+  // WHERE USED: "Change photo" UploadButton on the avatar card.
+  // HOW USED: uploads the chosen file and patches the avatar into AuthContext.
   const handleAvatar = async (file) => {
     setUploadingAvatar(true);
     try {
+      // QUERY: main — multipart upload of the new profile photo.
       const res = await authService.uploadAvatar(file);
       if (res.data.user?.avatar) {
         updateUser({ avatar: res.data.user.avatar });
@@ -107,6 +121,9 @@ function Profile() {
     }
   };
 
+  // WHERE USED: "Update Password" submit on the change-password form.
+  // HOW USED: validates current/new/confirm fields client-side, then asks the
+  // server to rotate the password and clears the inputs on success.
   const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     if (!passwords.currentPassword) {
@@ -124,6 +141,7 @@ function Profile() {
 
     setSavingPassword(true);
     try {
+      // QUERY: main — change password after verifying the current one.
       await authService.changePassword({
         currentPassword: passwords.currentPassword,
         newPassword: passwords.newPassword,

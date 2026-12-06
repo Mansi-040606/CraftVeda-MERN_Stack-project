@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
 
+// WHERE USED: routes/artisanApplications.js (submit/list/my-application/approve/
+// reject) and routes/admin.js (pending count in stats).
+// HOW USED: artisan onboarding application — one per user (unique), craft
+// portfolio fields, PENDING/APPROVED/REJECTED status with admin review notes.
+
 const artisanApplicationSchema = new mongoose.Schema({
   user: { 
     type: mongoose.Schema.Types.ObjectId, 
@@ -30,6 +35,7 @@ const artisanApplicationSchema = new mongoose.Schema({
   reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
 
+// HOW USED: admin review queue filtered by status (esp. PENDING).
 artisanApplicationSchema.index({ status: 1 });
 
 const ArtisanApplication = mongoose.model('ArtisanApplication', artisanApplicationSchema);

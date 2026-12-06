@@ -1,3 +1,9 @@
+// WHERE USED: pages/Stories/index.jsx and pages/Stories/Detail.jsx.
+// HOW USED: cover-image selection with attribution plus category label
+// formatting — getStoryCoverImage/getStoryCoverCredit resolve a story's
+// cover (own image or a CC-licensed fallback), storyHeroImage is the list
+// page hero, formatStoryCategory title-cases category slugs.
+
 const bluePotteryCover = {
   src: '/images/stories/blue-pottery-jaipur.jpg',
   credit: {
@@ -67,10 +73,19 @@ const getStoryCover = (story) => {
   return matchingImage?.image || categoryImages[story?.category] || textileCover;
 };
 
+// WHERE USED: Stories/index.jsx (card + featured images), Stories/Detail.jsx
+// (article hero image).
+// HOW USED: returns the cover URL — the story's own coverImage when set,
+// otherwise a license-matched fallback chosen by title/craft/region/tags.
 export const getStoryCoverImage = (story) => getStoryCover(story).src;
 
+// WHERE USED: Stories/index.jsx and Stories/Detail.jsx credit overlays.
+// HOW USED: returns the attribution object ({creator, license, licenseUrl,
+// source}) for the chosen cover, or null when the story supplies its own image.
 export const getStoryCoverCredit = (story) => getStoryCover(story).credit;
 
+// WHERE USED: Stories/index.jsx — journal list page hero banner.
+// HOW USED: static cover object (src + CC BY-SA credit) for the Stories header.
 export const storyHeroImage = {
   src: '/images/stories/journal-hero-ruma-devi.jpg',
   credit: {
@@ -81,6 +96,10 @@ export const storyHeroImage = {
   },
 };
 
+// WHERE USED: Stories/index.jsx (category chips) and Stories/Detail.jsx
+// (breadcrumb + heading).
+// HOW USED: turns a slug like 'artisan-story' into 'Artisan Story'; empty or
+// missing values yield ''.
 export const formatStoryCategory = (category = '') =>
   String(category || '')
     .split('-')

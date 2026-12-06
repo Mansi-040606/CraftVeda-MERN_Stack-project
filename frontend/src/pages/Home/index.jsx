@@ -12,13 +12,14 @@ import { workshopService } from '../../services/workshopService';
 import { craftStoryService } from '../../services/craftStoryService';
 import { inr } from '../../utils/format';
 import { getWorkshopPhoto, WORKSHOP_PHOTOS } from '../../utils/workshopImages';
+import { formatWorkshopAddress, isUpcomingWorkshopSession } from '../../utils/workshop';
 
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const upcomingSlot = (workshop) => {
   const slots = (workshop.schedule || [])
-    .filter((s) => s.date && new Date(s.date).getTime() > Date.now())
+    .filter((s) => s.endTime && isUpcomingWorkshopSession(s))
     .sort((a, b) => new Date(a.date) - new Date(b.date));
   return slots[0] || null;
 };
@@ -152,6 +153,11 @@ const COLLAGE = [
 
 const emptySection = { items: [], error: null };
 
+// WHERE USED: / — public landing page route in App.jsx.
+// HOW USED: loads newest products, top-rated artisans, upcoming workshops and
+// craft stories in one Promise.allSettled sweep via productService,
+// artisanService, workshopService and craftStoryService, then renders the
+// hero, category grid, featured sections, donate banner and story cards.
 function Home() {
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState(null);
@@ -163,10 +169,16 @@ function Home() {
   // request actually succeeded (never a hard-coded number).
   const [stats, setStats] = useState({ products: null, artisans: null, workshops: null });
 
+  // HOW USED: fetches all four homepage sections in parallel; partial failures
+  // are tolerated per section, and only an all-rejected sweep shows pageError.
   const load = useCallback(async () => {
     setLoading(true);
     setPageError(null);
 
+    // QUERY: main — 8 newest products for the hero collage and product section.
+    // QUERY: main — 3 top-rated artisans for the Featured Artisans section.
+    // QUERY: main — 6 workshops for the Workshops section (also supplies the total).
+    // QUERY: main — 3 craft stories for the Heritage Stories section.
     const [p, a, w, s] = await Promise.allSettled([
       productService.getAll({ limit: 8, sort: '-createdAt' }),
       artisanService.getAll({ limit: 3, sort: '-rating' }),
@@ -229,12 +241,16 @@ function Home() {
     load();
   }, [load]);
 
+  // WHERE USED: hero stat strip under the headline.
+  // HOW USED: builds stat cards from the totals returned by load(); each links
+  // to /artisans, /products or /workshops and is skipped when its fetch failed.
   const statCards = [
     { key: 'artisans', value: stats.artisans, label: 'Verified artisans', to: '/artisans' },
     { key: 'products', value: stats.products, label: 'Handmade products', to: '/products' },
     { key: 'workshops', value: stats.workshops, label: 'Live workshops', to: '/workshops' },
   ].filter((stat) => stat.value !== null && stat.value !== undefined);
 
+  // HOW USED: "View all →" link used by each SectionHeading action slot.
   const viewAll = (to) => (
     <Link
       to={to}
@@ -249,6 +265,9 @@ function Home() {
     [COLLAGE[1], COLLAGE[3]],
   ];
 
+  // HOW USED: renders hero (with product collage + stats) then, once loaded,
+  // the products, categories, artisans, workshops, donate and stories sections;
+  // pageError shows a full-width retry, loading shows a skeleton block.
   return (
     <div>
       {/* ---------- hero ---------- */}
@@ -594,6 +613,16 @@ function Home() {
                           <p className="mt-2 text-sm text-ink-soft">
                             📅 {slot ? formatDate(slot.date) : 'Schedule to be announced'}
                           </p>
+                          {slot && (
+                            <p className="text-sm text-ink-soft">
+                              🕒 {slot.startTime}–{slot.endTime} IST
+                            </p>
+                          )}
+                          {workshop.location?.type !== 'online' && (
+                            <p className="mt-1 text-xs leading-5 text-ink-soft">
+                              📍 {formatWorkshopAddress(workshop.location) || 'Venue address to be confirmed'}
+                            </p>
+                          )}
                           <div className="mt-auto flex items-center justify-between pt-4">
                             <span className="font-display text-xl font-semibold text-ink">
                               {inr(workshop.price)}

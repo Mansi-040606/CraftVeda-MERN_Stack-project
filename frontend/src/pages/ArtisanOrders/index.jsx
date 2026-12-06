@@ -7,6 +7,11 @@ import { artisanService } from '../../services/artisanService';
 import ProductImage from '../../components/product/ProductImage';
 import { inr } from '../../utils/format';
 
+// WHERE USED: /artisan/orders — protected artisan orders route in App.jsx.
+// HOW USED: status-filterable, paginated list of orders containing the
+// artisan's products via artisanService.myOrders(); each card shows line
+// items and OrderStatus/PaymentStatus badges inside ArtisanShell.
+
 const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
 
 const formatDate = (value) =>
@@ -21,12 +26,16 @@ function ArtisanOrders() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // WHERE USED: on mount, status-filter change, Refresh and Retry buttons.
+  // HOW USED: loads one page of orders (optionally filtered by orderStatus)
+  // and fills the order cards, total count and Pager below.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const params = { page, limit: 10 };
       if (orderStatus) params.orderStatus = orderStatus;
+      // QUERY: main — orders containing this artisan's products, paginated with optional status filter.
       const res = await artisanService.myOrders(params);
       setOrders(res.data.orders || []);
       setPages(res.data.pages || 0);

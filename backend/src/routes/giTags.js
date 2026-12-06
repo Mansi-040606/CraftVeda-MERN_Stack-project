@@ -6,8 +6,17 @@ import validate from '../middleware/validate.js';
 import catchAsync from '../utils/catchAsync.js';
 import ApiError from '../utils/ApiError.js';
 
+// UI USED IN:
+// /gi-search (public GI catalogue + search) and product detail GI block;
+// /admin/gi-tags (admin CRUD + active toggle).
+// HOW USED: protect/adminOnly gate admin routes; express-validator + validate
+// on bodies; public list filters state/type/search; catchAsync for errors.
+// MAIN QUERY PURPOSE: paginated GITag find/count, create/update, detail with
+// linked artisans.
 const router = express.Router();
 
+// WHERE USED: GET /api/gi-tags/admin — /admin/gi-tags management table.
+// HOW USED: protect + adminOnly; search regex on name/type/state; paging.
 router.get('/admin', protect, adminOnly, catchAsync(async (req, res) => {
   const { page = 1, limit = 20, search } = req.query;
   const query = {};
@@ -16,7 +25,10 @@ router.get('/admin', protect, adminOnly, catchAsync(async (req, res) => {
     query.$or = [{ name: regex }, { type: regex }, { 'location.state': regex }];
   }
 
+  // QUERY: main — count GI tags matching the admin search for pagination.
   const total = await GITag.countDocuments(query);
+
+  // QUERY: main — paged GI tag list sorted alphabetically for /admin/gi-tags.
   const giTags = await GITag.find(query)
     .sort('name')
     .skip((page - 1) * limit)
@@ -25,6 +37,8 @@ router.get('/admin', protect, adminOnly, catchAsync(async (req, res) => {
   res.json({ success: true, giTags, page: Number(page), pages: Math.ceil(total / limit), total });
 }));
 
+// WHERE USED: POST /api/gi-tags — "New GI tag" form on /admin/gi-tags.
+// HOW USED: protect + adminOnly + field validators + validate; defaults active.
 router.post('/', protect, adminOnly, [
   body('name').trim().notEmpty().withMessage('Name is required'),
   body('type').trim().notEmpty().withMessage('Type is required'),
@@ -33,6 +47,8 @@ router.post('/', protect, adminOnly, [
   body('isActive').optional().isBoolean()
 ], validate, catchAsync(async (req, res) => {
   const { name, type, description, location, products, history, significance, technique, wikipediaUrl, isActive } = req.body;
+
+  // QUERY: main — insert the new GI tag document.
   const giTag = await GITag.create({
     name,
     type,
@@ -52,6 +68,9 @@ router.post('/', protect, adminOnly, [
   res.status(201).json({ success: true, giTag });
 }));
 
+// WHERE USED: PUT /api/gi-tags/:id — edit form on /admin/gi-tags.
+// HOW USED: protect + adminOnly + optional field validators + validate;
+// only allowlisted body keys are applied.
 router.put('/:id', protect, adminOnly, [
   body('name').optional().trim().notEmpty().withMessage('Name cannot be empty'),
   body('type').optional().trim().notEmpty().withMessage('Type cannot be empty'),
@@ -64,24 +83,32 @@ router.put('/:id', protect, adminOnly, [
   for (const key of allowed) {
     if (req.body[key] !== undefined) updates[key] = req.body[key];
   }
+
+  // QUERY: main — apply allowlisted updates with validation, return new doc.
   const giTag = await GITag.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
   if (!giTag) throw new ApiError(404, 'GI Tag not found');
   res.json({ success: true, giTag });
 }));
 
+// WHERE USED: PATCH /api/gi-tags/:id — active/inactive switch on /admin/gi-tags.
+// HOW USED: protect + adminOnly + isActive validator; isActive required.
 router.patch('/:id', protect, adminOnly, [
   body('isActive').optional().isBoolean().withMessage('isActive must be a boolean')
 ], validate, catchAsync(async (req, res) => {
   if (req.body.isActive === undefined) throw new ApiError(400, 'isActive is required');
+
+  // QUERY: main — flip only the isActive flag on the GI tag.
   const giTag = await GITag.findByIdAndUpdate(req.params.id, { isActive: req.body.isActive }, { new: true, runValidators: true });
   if (!giTag) throw new ApiError(404, 'GI Tag not found');
   res.json({ success: true, giTag });
 }));
 
-// Craft types accepted by the public list filter. The GITag model stores `type`
-// as a free string, so unknown/invalid values are ignored instead of erroring.
+// HOW USED: craft types accepted by the public list filter. The GITag model
+// stores `type` as a free string, so unknown values are ignored instead of erroring.
 const GI_TYPES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other'];
 
+// WHERE USED: GET /api/gi-tags — /gi-search page (state/type/search filters).
+// HOW USED: public, no auth; only active tags; invalid type silently dropped.
 router.get('/', catchAsync(async (req, res) => {
   const { page = 1, limit = 12, state, search } = req.query;
   const type = typeof req.query.type === 'string' ? req.query.type.trim().toLowerCase() : '';
@@ -96,7 +123,10 @@ router.get('/', catchAsync(async (req, res) => {
     query.$text = { $search: search };
   }
 
+  // QUERY: main — count active GI tags for /gi-search pagination.
   const total = await GITag.countDocuments(query);
+
+  // QUERY: main — paged active GI tags sorted by name for the search grid.
   const giTags = await GITag.find(query)
     .sort('name')
     .skip((page - 1) * limit)
@@ -111,12 +141,17 @@ router.get('/', catchAsync(async (req, res) => {
   });
 }));
 
+// WHERE USED: GET /api/gi-tags/:id — GI detail shown from /gi-search and
+// product detail "Craft heritage" block.
+// HOW USED: public; 404 when missing; artisans populated for attribution.
 router.get('/:id', catchAsync(async (req, res) => {
+
+  // QUERY: main — load one GI tag with linked artisan business names/images.
   const giTag = await GITag.findById(req.params.id)
     .populate('artisans', 'businessName profileImage');
-  
+
   if (!giTag) throw new ApiError(404, 'GI Tag not found');
-  
+
   res.json({ success: true, giTag });
 }));
 

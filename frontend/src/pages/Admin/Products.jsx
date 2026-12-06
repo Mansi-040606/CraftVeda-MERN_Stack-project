@@ -9,6 +9,8 @@ const emptyForm = {
   name: '', description: '', price: '', category: 'textiles', craftType: '', stock: 1, isActive: true, artisan: ''
 };
 
+// WHERE USED: /admin/products — product catalogue management (App.jsx).
+// HOW USED: AdminShell product table with add/edit form, stock and active toggles; adminApi.products() to list, artisans() for owner select, createProduct()/updateProduct()/patchProduct()/deleteProduct() for CRUD.
 function AdminProducts() {
   const [products, setProducts] = useState([]);
   const [page, setPage] = useState(1);
@@ -31,6 +33,7 @@ function AdminProducts() {
     try {
       const params = { page, limit: 10 };
       if (search) params.search = search;
+      // QUERY: main — paginated products with optional search.
       const res = await adminApi.products(params);
       setProducts(res.data.products || []);
       setPages(res.data.pages || 0);
@@ -52,6 +55,7 @@ function AdminProducts() {
   }, [load]);
 
   useEffect(() => {
+    // QUERY: main — artisan list for the product owner dropdown.
     adminApi.artisans({ limit: 100 })
       .then((res) => setArtisans(res.data.artisans || []))
       .catch(() => setArtisans([]));
@@ -78,6 +82,8 @@ function AdminProducts() {
     setShowForm(true);
   };
 
+  // WHERE USED: Add/Edit Product form submit.
+  // HOW USED: create or update the product then reload the list.
   const save = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -88,9 +94,11 @@ function AdminProducts() {
         stock: Number(form.stock)
       };
       if (editing) {
+        // QUERY: main — update an existing product.
         await adminApi.updateProduct(editing._id, payload);
         toast.success('Product updated');
       } else {
+        // QUERY: main — create a new product.
         await adminApi.createProduct(payload);
         toast.success('Product created');
       }
@@ -103,9 +111,12 @@ function AdminProducts() {
     }
   };
 
+  // WHERE USED: Active/Inactive button in each product row.
+  // HOW USED: flip isActive via patch and reload.
   const toggleActive = async (product) => {
     setBusyId(product._id);
     try {
+      // QUERY: main — activate or deactivate a product.
       await adminApi.patchProduct(product._id, { isActive: !product.isActive });
       toast.success(product.isActive ? 'Product deactivated' : 'Product activated');
       load();
@@ -116,9 +127,12 @@ function AdminProducts() {
     }
   };
 
+  // WHERE USED: Save button beside the inline stock input.
+  // HOW USED: PATCH the product's stock from the draft value and reload.
   const saveStock = async (product) => {
     setBusyId(product._id);
     try {
+      // QUERY: main — update product stock quantity.
       await adminApi.patchProduct(product._id, { stock: Number(stockDraft[product._id]) });
       toast.success('Stock updated');
       load();
@@ -129,10 +143,13 @@ function AdminProducts() {
     }
   };
 
+  // WHERE USED: Delete button in each product row.
+  // HOW USED: confirm() then DELETE the product and reload.
   const remove = async (product) => {
     if (!window.confirm(`Delete "${product.name}"?`)) return;
     setBusyId(product._id);
     try {
+      // QUERY: main — permanently delete a product.
       await adminApi.deleteProduct(product._id);
       toast.success('Product deleted');
       load();

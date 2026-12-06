@@ -1,5 +1,11 @@
 import { NavLink } from 'react-router-dom';
 
+// WHERE USED: pages/Admin/* (Dashboard, Orders, Users, Products, Applications,
+// Workshops, Donations, GI Tags, Stories, Reviews); Loading/ErrorState/EmptyState
+// are also reused by artisan pages and public pages.
+// HOW USED: shared admin UI kit — layout shell, loading/error/empty cards and
+// a Prev/Next pager for list pages.
+
 const links = [
   { to: '/admin/dashboard', label: 'Dashboard' },
   { to: '/admin/orders', label: 'Orders' },
@@ -13,6 +19,8 @@ const links = [
   { to: '/admin/reviews', label: 'Reviews' },
 ];
 
+// WHERE USED: every Admin page as its outer frame.
+// HOW USED: page H1 from `title`, a NavLink tab bar of admin sections, then `children`.
 export function AdminShell({ title, children }) {
   return (
     <div className="min-h-screen bg-cream py-6">
@@ -39,6 +47,9 @@ export function AdminShell({ title, children }) {
   );
 }
 
+// WHERE USED: loading branches of Admin, Artisan, Home, Workshops, GISearch,
+// MyBookings, Donate, VerifyCertificate and other page fetches.
+// HOW USED: centered "Loading..." card while a request is in flight.
 export function Loading() {
   return (
     <div className="bg-white rounded-sm border border-ink/10 p-10 text-center text-terracotta-dark">
@@ -47,6 +58,8 @@ export function Loading() {
   );
 }
 
+// WHERE USED: catch blocks of page fetches across admin, artisan and public pages.
+// HOW USED: red error card showing `message` (default "Failed to load data").
 export function ErrorState({ message }) {
   return (
     <div className="bg-white rounded-sm border border-ink/10 p-10 text-center">
@@ -55,6 +68,9 @@ export function ErrorState({ message }) {
   );
 }
 
+// WHERE USED: list pages after a successful but empty fetch (Admin, Artisan,
+// Home, Workshops, Donate, MyBookings).
+// HOW USED: neutral card showing `message`.
 export function EmptyState({ message = 'No records found' }) {
   return (
     <div className="bg-white rounded-sm border border-ink/10 p-10 text-center text-ink-soft">
@@ -63,6 +79,10 @@ export function EmptyState({ message = 'No records found' }) {
   );
 }
 
+// WHERE USED: Admin Orders/Users/Products/Stories/Workshops/GI Tags/Donations/
+// Reviews, Artisan Orders/Products, GISearch, Workshops.
+// HOW USED: Prev/Next buttons calling onChange(page ± 1); returns null when
+// there is only one page.
 export function Pager({ page, pages, onChange }) {
   if (!pages || pages <= 1) return null;
   return (

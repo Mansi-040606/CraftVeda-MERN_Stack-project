@@ -7,6 +7,8 @@ const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delive
 const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded'];
 const inr = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 
+// WHERE USED: /admin/orders — admin orders management (App.jsx).
+// HOW USED: AdminShell order table with order/payment status filters and tracking editor; adminApi.orders() to list, updateOrderStatus() to change status or save tracking.
 function AdminOrders() {
   const [orders, setOrders] = useState([]);
   const [page, setPage] = useState(1);
@@ -27,6 +29,7 @@ function AdminOrders() {
       const params = { page, limit: 10 };
       if (orderStatus) params.orderStatus = orderStatus;
       if (paymentStatus) params.paymentStatus = paymentStatus;
+      // QUERY: main — paginated orders with optional status/payment filters.
       const res = await adminApi.orders(params);
       setOrders(res.data.orders || []);
       setPages(res.data.pages || 0);
@@ -44,9 +47,12 @@ function AdminOrders() {
     load();
   }, [load]);
 
+  // WHERE USED: status select in each order table row.
+  // HOW USED: PUT a new orderStatus and reload the list.
   const changeStatus = async (order, status) => {
     setBusyId(order._id);
     try {
+      // QUERY: main — update an order's fulfilment status.
       await adminApi.updateOrderStatus(order._id, status);
       toast.success(`Order marked ${status}`);
       load();
@@ -65,11 +71,14 @@ function AdminOrders() {
     });
   };
 
+  // WHERE USED: Tracking form submit (opened via "+ Tracking"/"Edit tracking").
+  // HOW USED: save trackingNumber/trackingUrl through updateOrderStatus and reload.
   const saveTracking = async (e) => {
     e.preventDefault();
     if (!editingTracking) return;
     setBusyId(editingTracking._id);
     try {
+      // QUERY: main — persist tracking number and URL on the order.
       await adminApi.updateOrderStatus(editingTracking._id, {
         orderStatus: editingTracking.orderStatus,
         trackingNumber: trackingForm.trackingNumber.trim(),

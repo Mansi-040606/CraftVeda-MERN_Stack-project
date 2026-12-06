@@ -7,6 +7,12 @@ import { productService } from '../../services/productService';
 import { giTagService } from '../../services/giTagService';
 import ImageManager from '../../components/product/ImageManager';
 
+// WHERE USED: /artisan/products/:id/edit — protected create/edit product route in App.jsx.
+// HOW USED: loads one owned product via productService.getMineById(id) into a
+// form (toForm), saves via productService.update/uploadImages/patch/duplicate/
+// delete, fills the GI-tag select from giTagService.getAll(), guards unsaved
+// changes, and renders a listing-quality checklist inside ArtisanShell.
+
 const CATEGORIES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other'];
 
 const inputCls =
@@ -23,6 +29,7 @@ const dangerBtn =
   'rounded-sm border border-clay-red/40 bg-white px-3 py-2 text-sm font-medium text-clay-red transition hover:bg-clay-red hover:text-white disabled:opacity-50';
 
 // ---------- form helpers ----------
+// HOW USED: splits a comma-separated input into a trimmed, non-empty list.
 const parseList = (value) =>
   String(value || '')
     .split(',')
@@ -146,10 +153,14 @@ function ArtisanProductEdit() {
   const [actionBusy, setActionBusy] = useState(false);
   const [giTags, setGiTags] = useState([]);
 
+  // WHERE USED: on mount and whenever :id changes (after duplicate navigation).
+  // HOW USED: loads the artisan's own product, maps it into form state and
+  // records a baseline JSON snapshot for the dirty check.
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
+      // QUERY: main — fetch one product owned by the logged-in artisan (403/404 handled below).
       const res = await productService.getMineById(id);
       const loaded = res.data.product;
       setProduct(loaded);
@@ -175,7 +186,10 @@ function ArtisanProductEdit() {
     load();
   }, [load]);
 
+  // HOW USED: fills the GI tag dropdown once on mount; ignores failures so the
+  // form still works with just "None".
   useEffect(() => {
+    // QUERY: main — GI tag list (capped at 100) for the product form's select.
     giTagService
       .getAll({ limit: 100 })
       .then((res) => setGiTags(res.data.giTags || []))
@@ -190,6 +204,8 @@ function ArtisanProductEdit() {
 
   // Unsaved-changes guard: native prompt on tab close / refresh, and a confirm
   // on any in-app link the user clicks while dirty.
+  // HOW USED: while dirty — beforeunload warns on tab close and a capture-phase
+  // click handler confirms before any same-origin link navigation.
   useEffect(() => {
     if (!dirty) return undefined;
 
@@ -240,6 +256,9 @@ function ArtisanProductEdit() {
       ),
     }));
 
+  // WHERE USED: form submit + the "Save Changes" buttons (header and bottom).
+  // HOW USED: validates, PUTs the field payload, then uploads any pending
+  // photos as a second step and resets the dirty baseline.
   const save = async (event) => {
     event?.preventDefault();
     if (!form) return;
@@ -251,6 +270,7 @@ function ArtisanProductEdit() {
 
     setSaving(true);
     try {
+      // QUERY: main — update product fields (images excluded) after validation.
       const res = await productService.update(id, buildPayload(form));
       setProduct(res.data.product);
       setBaseline(JSON.stringify(form));
@@ -258,6 +278,7 @@ function ArtisanProductEdit() {
 
       if (pendingFiles.length) {
         try {
+          // QUERY: main — upload queued photos to the product after the field save.
           const upload = await productService.uploadImages(id, pendingFiles);
           setProduct(upload.data.product);
           setPendingFiles([]);
@@ -275,10 +296,13 @@ function ArtisanProductEdit() {
     }
   };
 
+  // WHERE USED: Show/Hide buttons in the header actions and Visibility card.
+  // HOW USED: toggles isActive so the product appears in or leaves the shop.
   const toggleActive = async () => {
     if (!product) return;
     setActionBusy(true);
     try {
+      // QUERY: main — patch isActive to flip shop visibility for this product.
       const res = await productService.patch(id, { isActive: !product.isActive });
       setProduct(res.data.product);
       toast.success(res.data.product.isActive ? 'Product is now visible in the shop' : 'Product hidden from the shop');
@@ -289,12 +313,15 @@ function ArtisanProductEdit() {
     }
   };
 
+  // WHERE USED: "Duplicate" button in the header actions.
+  // HOW USED: creates a hidden copy of the listing and navigates to its edit page.
   const duplicate = async () => {
     if (dirty && !window.confirm('You have unsaved changes that will not be copied. Duplicate anyway?')) {
       return;
     }
     setActionBusy(true);
     try {
+      // QUERY: main — duplicate this product into a new hidden listing.
       const res = await productService.duplicate(id);
       const copyId = res.data.product?._id;
       toast.success('Copy created — it starts hidden');
@@ -306,11 +333,14 @@ function ArtisanProductEdit() {
     }
   };
 
+  // WHERE USED: "Delete" button in the header actions (with confirm).
+  // HOW USED: deletes the product and returns to /artisan/products.
   const remove = async () => {
     if (!product) return;
     if (!window.confirm(`Delete "${product.name}"? This cannot be undone.`)) return;
     setActionBusy(true);
     try {
+      // QUERY: main — permanently delete this product listing.
       await productService.delete(id);
       toast.success('Product deleted');
       navigate('/artisan/products');

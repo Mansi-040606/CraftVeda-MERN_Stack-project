@@ -7,6 +7,8 @@ const STATUSES = ['', 'pending', 'completed', 'failed', 'refunded'];
 const EDITABLE_STATUSES = ['pending', 'completed', 'failed', 'refunded'];
 const inr = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 
+// WHERE USED: /admin/donations — donation records management (App.jsx).
+// HOW USED: AdminShell totals cards plus paginated donations table; adminApi.donations() to list, updateDonationStatus() to change payment status.
 function AdminDonations() {
   const [donations, setDonations] = useState([]);
   const [totals, setTotals] = useState([]);
@@ -24,6 +26,7 @@ function AdminDonations() {
     try {
       const params = { page, limit: 10 };
       if (paymentStatus) params.paymentStatus = paymentStatus;
+      // QUERY: main — paginated donations with status totals for the summary cards.
       const res = await adminApi.donations(params);
       setDonations(res.data.donations || []);
       setTotals(res.data.totals || []);
@@ -42,9 +45,12 @@ function AdminDonations() {
     load();
   }, [load]);
 
+  // WHERE USED: payment-status select in each donation table row.
+  // HOW USED: PATCH the donation's paymentStatus and reload the list.
   const changeStatus = async (donation, nextStatus) => {
     setBusyId(donation._id);
     try {
+      // QUERY: main — update a donation's payment status.
       await adminApi.updateDonationStatus(donation._id, nextStatus);
       toast.success(`Donation marked ${nextStatus}`);
       load();

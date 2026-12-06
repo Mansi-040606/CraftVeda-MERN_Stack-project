@@ -6,10 +6,10 @@ import { verifyMailer } from './src/utils/mailer.js';
 
 const PORT = process.env.PORT || 5000;
 
+// WHERE USED: process entry point — `node server.js` / npm start.
+// HOW USED: connect Mongo first, run one-shot SMTP health check, then
+// app.listen; exits on DB failure or EADDRINUSE port conflict.
 connectDB().then(async () => {
-  // One-shot SMTP health check (never throws, never blocks for long — the
-  // transporter has bounded timeouts). On failure it logs one clear warning
-  // and flags the mailer unhealthy; the server keeps running.
   await verifyMailer();
   const server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);

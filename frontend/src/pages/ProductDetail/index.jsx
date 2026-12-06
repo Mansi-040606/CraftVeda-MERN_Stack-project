@@ -12,6 +12,11 @@ import ProductGallery from '../../components/product/ProductGallery';
 import MakerSection from '../../components/product/MakerSection';
 import CraftHeritage from '../../components/product/CraftHeritage';
 
+// WHERE USED: /product/:id — public single-product route in App.jsx.
+// HOW USED: fetches the product (GET /api/products/:id via productService,
+// backend populates Artisan and GITag) and renders gallery, buy box, GI
+// heritage, maker section and reviews. Add-to-cart and wishlist go through
+// CartContext; unauthenticated clicks redirect to /auth with a return path.
 function ProductDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -25,13 +30,15 @@ function ProductDetail() {
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
 
-  // Load the product whenever the id changes.
+  // HOW USED: reloads the product whenever the route id changes; cancelled
+  // flag guards against race responses.
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
     setQuantity(1);
 
+    // QUERY: main — single product with populated artisan + GI tag.
     productService
       .getById(id)
       .then((res) => {
@@ -98,9 +105,13 @@ function ProductDetail() {
   const wishlisted = isInWishlist(product._id);
   const images = product.images || [];
 
-  // Send logged-in users to /auth and bring them back here afterwards.
+  // WHERE USED: every gated action (add to cart / wishlist) when signed out.
+  // HOW USED: navigates to /auth carrying this location so login returns here.
   const requireLogin = () => navigate('/auth', { state: { from: location } });
 
+  // WHERE USED: "Add to Cart" button in the buy box.
+  // HOW USED: redirects guests to /auth, blocks the owning artisan and
+  // out-of-stock items, then calls CartContext.addToCart with the quantity.
   const handleAddToCart = async () => {
     if (!isAuthenticated) return requireLogin();
     if (isOwner || outOfStock || adding) return;
@@ -109,12 +120,17 @@ function ProductDetail() {
     setAdding(false);
   };
 
+  // WHERE USED: heart "Save" toggle next to Add to Cart.
+  // HOW USED: guests go to /auth; otherwise toggles this product in the
+  // wishlist via CartContext.toggleWishlist.
   const handleWishlist = () => {
     if (!isAuthenticated) return requireLogin();
     if (isOwner) return;
     toggleWishlist(product._id);
   };
 
+  // WHERE USED: −/+ quantity stepper buttons.
+  // HOW USED: clamps the quantity between 1 and the available stock.
   const changeQuantity = (delta) => {
     setQuantity((q) => Math.min(stock, Math.max(1, q + delta)));
   };

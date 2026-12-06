@@ -7,6 +7,11 @@ import { errMsg, toast } from '../Toast';
 import UploadButton from '../common/UploadButton';
 import { LogoMark, Wordmark } from '../common/Logo';
 
+// WHERE USED: App.jsx — sticky header on every route.
+// HOW USED: reads useAuth + useCart; renders logo, primary nav, wishlist/cart
+// icons with a count badge, and either a user dropdown (avatar upload, role
+// links, logout) or a Sign In button. Takes no props.
+
 const navLink =
   'text-sm font-medium uppercase tracking-[0.1em] text-ink-soft transition hover:text-terracotta-dark relative after:absolute after:-bottom-1.5 after:left-0 after:h-px after:w-0 after:bg-terracotta after:transition-all hover:after:w-full';
 
@@ -17,15 +22,18 @@ function Header() {
   const [showDropdown, setShowDropdown] = useState(false);
   const [uploading, setUploading] = useState(false);
 
+  // HOW USED: clears the session and returns the user to the home page.
   const handleLogout = () => {
     logout();
     navigate('/');
     setShowDropdown(false);
   };
 
+  // HOW USED: uploads the picked photo, updates the avatar in AuthContext and toasts.
   const changeAvatar = async (file) => {
     setUploading(true);
     try {
+      // QUERY: main — upload the user's new avatar image.
       const res = await authService.uploadAvatar(file);
       updateUser({ avatar: res.data.user?.avatar });
       toast.success('Profile photo updated');
@@ -36,6 +44,8 @@ function Header() {
     }
   };
 
+  // WHERE USED: "Dashboard" entry of the user dropdown.
+  // HOW USED: maps the current user's role to its dashboard path (default '/').
   const getDashboardLink = () => {
     switch (user?.role) {
       case 'CUSTOMER':

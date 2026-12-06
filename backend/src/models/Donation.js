@@ -1,5 +1,11 @@
 import mongoose from 'mongoose';
 
+// WHERE USED: routes/donations.js (create/list/aggregate donor history),
+// routes/admin.js (revenue stats), routes/payments.js (Razorpay capture/
+// webhook updates paymentStatus).
+// HOW USED: donation schema — donor, amount, optional campaign/craftType,
+// payment ids/status, anonymity flag.
+
 const donationSchema = new mongoose.Schema({
   donor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   amount: { type: Number, required: true, min: 1 },

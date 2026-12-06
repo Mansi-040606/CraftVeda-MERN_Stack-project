@@ -7,10 +7,19 @@ import validate from '../middleware/validate.js';
 import catchAsync from '../utils/catchAsync.js';
 import ApiError from '../utils/ApiError.js';
 
+// UI USED IN: /checkout (POST create), /orders (GET list), /order/:id (GET detail),
+// order cancel button (PUT cancel), /admin/orders (admin uses separate route).
+// HOW USED: protect = only logged-in customer; validate = express-validator checks;
+// catchAsync = forwards errors to global handler.
+// MAIN QUERY PURPOSE: filter orders by logged-in user, paginate, create order,
+// atomically reserve stock, restore stock on cancel.
 const router = express.Router();
 
+// HOW USED: allowed payment method values for POST /api/orders body validation.
 const PAYMENT_METHODS = ['cod', 'razorpay', 'card', 'upi', 'netbanking', 'wallet'];
 
+// HOW USED: express-validator chain run by `validate` middleware before POST / handler.
+// WHERE USED: /checkout submit form posts items + shippingAddress + paymentMethod.
 const createOrderValidators = [
   body('items')
     .notEmpty().withMessage('Items are required').bail()
@@ -33,13 +42,21 @@ const createOrderValidators = [
     .isIn(PAYMENT_METHODS).withMessage(`Payment method must be one of: ${PAYMENT_METHODS.join(', ')}`)
 ];
 
+// WHERE USED: GET /api/orders — /orders page (customer order history list).
+// HOW USED: protect = auth, page/limit/status from query string, respond JSON.
 router.get('/', protect, catchAsync(async (req, res) => {
   const { page = 1, limit = 10, status } = req.query;
-  
+
+  // QUERY: base filter — only the logged-in customer's orders (main space for this route).
   const query = { user: req.user._id };
+
+  // QUERY: optional status filter when /orders passes ?status= (e.g. delivered).
   if (status) query.orderStatus = status;
 
+  // QUERY: count matching orders for pagination totals on /orders.
   const total = await Order.countDocuments(query);
+
+  // QUERY: paged order list, product fields populated, newest first for /orders UI.
   const orders = await Order.find(query)
     .populate('items.product', 'name images price')
     .sort('-createdAt')
@@ -55,23 +72,31 @@ router.get('/', protect, catchAsync(async (req, res) => {
   });
 }));
 
+// WHERE USED: GET /api/orders/:id — /order/:id order detail page.
+// HOW USED: protect = only owner can view; 404 if not found.
 router.get('/:id', protect, catchAsync(async (req, res) => {
+  // QUERY: main — find order by id AND owner (prevents viewing others' orders).
   const order = await Order.findOne({ _id: req.params.id, user: req.user._id })
     .populate('items.product', 'name images price category')
     .populate('certificate');
-  
+
   if (!order) throw new ApiError(404, 'Order not found');
-  
+
   res.json({ success: true, order });
 }));
 
+// WHERE USED: POST /api/orders — /checkout place-order submit.
+// HOW USED: protect + createOrderValidators + validate, then create order.
 router.post('/', protect, createOrderValidators, validate, catchAsync(async (req, res) => {
   const { items, shippingAddress, paymentMethod, notes } = req.body;
 
   const productIds = [...new Set(items.map((i) => i.product))];
+
+  // QUERY: main — load all checkout products in one shot to verify stock & server prices.
   const products = await Product.find({ _id: { $in: productIds } });
   const productMap = new Map(products.map((p) => [p._id.toString(), p]));
 
+  // HOW USED: build order items from server-side price (never trust client price).
   const orderItems = [];
   for (const item of items) {
     const product = productMap.get(String(item.product));
@@ -92,6 +117,7 @@ router.post('/', protect, createOrderValidators, validate, catchAsync(async (req
   const reserved = [];
   try {
     for (const item of orderItems) {
+      // QUERY: main — atomic stock decrement only when stock >= qty (race-safe checkout).
       const updated = await Product.updateOne(
         { _id: item.product, stock: { $gte: item.quantity } },
         { $inc: { stock: -item.quantity } }
@@ -103,17 +129,20 @@ router.post('/', protect, createOrderValidators, validate, catchAsync(async (req
       reserved.push(item);
     }
   } catch (error) {
+    // QUERY: rollback — restore stock already reserved by this failed checkout.
     await Promise.all(reserved.map((item) =>
       Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } })
     ));
     throw error;
   }
 
+  // HOW USED: pricing — subtotal, free shipping over ₹500 else ₹50, 18% GST rounded.
   const subtotal = orderItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const shippingCost = subtotal > 500 ? 0 : 50;
   const tax = Math.round(subtotal * 0.18);
   const total = subtotal + shippingCost + tax;
 
+  // QUERY: main — insert final Order document shown on /order/:id and /orders.
   const order = await Order.create({
     user: req.user._id,
     items: orderItems,
@@ -129,9 +158,12 @@ router.post('/', protect, createOrderValidators, validate, catchAsync(async (req
   res.status(201).json({ success: true, order });
 }));
 
+// WHERE USED: PUT /api/orders/:id/cancel — cancel button on /order/:id (pre-ship only).
+// HOW USED: protect = only owner; blocks shipped/delivered/cancelled and paid orders.
 router.put('/:id/cancel', protect, catchAsync(async (req, res) => {
+  // QUERY: main — fetch order owned by logged-in customer for cancel checks.
   const order = await Order.findOne({ _id: req.params.id, user: req.user._id });
-  
+
   if (!order) throw new ApiError(404, 'Order not found');
   if (['shipped', 'delivered', 'cancelled'].includes(order.orderStatus)) {
     throw new ApiError(400, 'Cannot cancel this order');
@@ -140,9 +172,11 @@ router.put('/:id/cancel', protect, catchAsync(async (req, res) => {
     throw new ApiError(400, 'Paid orders cannot be cancelled online. Contact support to request a refund.');
   }
 
+  // HOW USED: mark cancelled then persist via mongoose document save (hooks run).
   order.orderStatus = 'cancelled';
   await order.save();
 
+  // QUERY: main — restore each item's stock after cancellation.
   await Promise.all(order.items.map((item) =>
     Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } })
   ));

@@ -7,6 +7,7 @@ import { runRazorpayPayment } from '../../services/orderService';
 import { useAuth } from '../../context/AuthContext';
 import ProductImage from '../../components/product/ProductImage';
 import { inr } from '../../utils/format';
+import { formatWorkshopAddress } from '../../utils/workshop';
 
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -18,6 +19,11 @@ const STATUS_STYLES = {
   cancelled: 'bg-red-100 text-red-700',
 };
 
+// WHERE USED: /my-bookings — protected route (CUSTOMER/ARTISAN) in App.jsx.
+// HOW USED: lists the logged-in user's workshop bookings via
+// workshopService.getMyBookings(); each row can cancel the booking
+// (workshopService.cancelBooking) or pay online through
+// runRazorpayPayment (orderService), then reloads the list.
 function MyBookings() {
   const { user } = useAuth();
   const [bookings, setBookings] = useState([]);
@@ -26,10 +32,13 @@ function MyBookings() {
   const [busyId, setBusyId] = useState(null);
   const [payingId, setPayingId] = useState(null);
 
+  // HOW USED: on mount (and after cancel/pay) fetches the booking list; errors
+  // go to both the inline error state and a toast.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      // QUERY: main — all workshop bookings for the current user.
       const res = await workshopService.getMyBookings();
       setBookings(res.data.bookings || []);
     } catch (err) {
@@ -45,10 +54,13 @@ function MyBookings() {
     load();
   }, [load]);
 
+  // WHERE USED: "Cancel" button on unpaid, not-yet-started booking rows.
+  // HOW USED: confirms with window.confirm, cancels the booking then reloads.
   const cancel = async (booking) => {
     if (!window.confirm(`Cancel your booking for "${booking.workshop?.title || 'this workshop'}"?`)) return;
     setBusyId(booking._id);
     try {
+      // QUERY: main — cancel one booking and release its seats.
       await workshopService.cancelBooking(booking._id);
       toast.success('Booking cancelled — seats released');
       load();
@@ -59,9 +71,13 @@ function MyBookings() {
     }
   };
 
+  // WHERE USED: "Pay Online" button on unpaid booking rows with an amount.
+  // HOW USED: opens the Razorpay checkout for this workshop booking, then
+  // reloads the list to reflect the paid status.
   const payBooking = async (booking) => {
     setPayingId(booking._id);
     try {
+      // QUERY: main — create/verify a Razorpay payment for this workshop booking.
       await runRazorpayPayment({
         referenceType: 'workshop',
         referenceId: booking._id,
@@ -109,6 +125,8 @@ function MyBookings() {
           </div>
         )}
 
+        {/* HOW USED: one row per booking — thumbnail, session details, status
+            badge, join link, and Pay/Cancel buttons gated by status/date. */}
         {!loading && !error && bookings.length > 0 && (
           <div className="space-y-4">
             {bookings.map((booking) => {
@@ -141,8 +159,13 @@ function MyBookings() {
                       {booking.workshop?.title || 'Workshop'}
                     </Link>
                     <p className="text-sm text-ink-soft">
-                      📅 {formatDate(booking.scheduleDate)} · {booking.startTime} – {booking.endTime}
+                      📅 {formatDate(booking.scheduleDate)} · {booking.startTime} – {booking.endTime} IST
                     </p>
+                    {booking.workshop?.location?.type !== 'online' && (
+                      <p className="mt-1 text-sm text-ink-soft">
+                        📍 {formatWorkshopAddress(booking.workshop?.location) || 'Venue address to be confirmed'}
+                      </p>
+                    )}
                     <p className="text-sm text-ink-soft">
                       {booking.participants} participant{booking.participants === 1 ? '' : 's'} ·{' '}
                       {inr(booking.amount)} ·{' '}

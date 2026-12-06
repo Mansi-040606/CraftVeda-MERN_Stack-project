@@ -8,6 +8,12 @@ import {
   srcsetAttr,
 } from '../../utils/imageUrl';
 
+// WHERE USED: nearly every view that shows an image — ProductCard,
+// ProductGallery, MakerSection, ImageManager, WorkshopImage, plus Cart, Home,
+// dashboards, Stories, GISearch, Wishlist, order and artisan pages.
+// HOW USED: fixed-frame <img> with a blur placeholder, lazy/eager loading,
+// preset-driven srcset and a fallback image on a broken URL; props below.
+
 /**
  * Fixed-frame image with a blurred placeholder while loading and a graceful
  * fallback when the URL is missing or fails to load.

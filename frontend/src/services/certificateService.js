@@ -1,14 +1,21 @@
 import api from './api';
 
+// WHERE USED: VerifyCertificate, OrderDetail (generate/list).
+// HOW USED: axios wrappers for public verify/fetch and buyer generate/list.
 export const certificateService = {
-  // Public: valid/invalid verdict.
+  // QUERY: main — valid/invalid verdict for a certificate number.
   verify: (certificateNumber) => api.get(`/certificates/verify/${encodeURIComponent(certificateNumber)}`),
-  // Public: full certificate with product + artisan details.
+
+  // QUERY: main — full certificate with product + artisan details.
   get: (certificateNumber) => api.get(`/certificates/${encodeURIComponent(certificateNumber)}`),
-  // Logged-in buyer: generate certificate for a delivered order item.
+
+  // QUERY: main — generate certificate for a delivered order item.
   generate: (orderId, productId) => api.post('/certificates/generate', { orderId, productId }),
-  // Logged-in buyer: list certificates for an order or all own certificates.
+
+  // QUERY: main — certificates attached to one order (OrderDetail).
   getByOrder: (orderId) => api.get(`/certificates/order/${encodeURIComponent(orderId)}`),
+
+  // QUERY: main — all certificates owned by the logged-in buyer.
   getMine: () => api.get('/certificates/mine'),
 };
 

@@ -5,6 +5,8 @@ import { AdminShell, Loading, ErrorState, EmptyState } from '../../components/ad
 
 const STATUSES = ['', 'PENDING', 'APPROVED', 'REJECTED'];
 
+// WHERE USED: /admin/applications and /admin/artisans — artisan application review (App.jsx).
+// HOW USED: AdminShell application cards filtered by status; adminApi.applications() to load, approveApplication()/rejectApplication() to decide.
 function AdminApplications() {
   const [applications, setApplications] = useState([]);
   const [status, setStatus] = useState('PENDING');
@@ -17,6 +19,7 @@ function AdminApplications() {
     setError(null);
     try {
       const params = status ? { status } : {};
+      // QUERY: main — list artisan applications, optional status filter.
       const res = await adminApi.applications(params);
       setApplications(res.data.applications || []);
     } catch (err) {
@@ -32,15 +35,19 @@ function AdminApplications() {
     load();
   }, [load]);
 
+  // WHERE USED: Approve/Reject buttons on pending application cards.
+  // HOW USED: confirm() then approve or reject the application and reload the list.
   const decide = async (application, approve) => {
     const action = approve ? 'Approve' : 'Reject';
     if (!window.confirm(`${action} application from ${application.user?.name || 'this user'}?`)) return;
     setBusyId(application._id);
     try {
       if (approve) {
+        // QUERY: main — approve application; applicant becomes an artisan.
         await adminApi.approveApplication(application._id);
         toast.success('Application approved — user is now an artisan');
       } else {
+        // QUERY: main — reject application.
         await adminApi.rejectApplication(application._id);
         toast.success('Application rejected');
       }

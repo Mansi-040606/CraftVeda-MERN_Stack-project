@@ -1,5 +1,11 @@
 import mongoose from 'mongoose';
 
+// WHERE USED: routes/certificates.js (issue/list/verify certificates);
+// Order.certificate is populated in routes/orders.js detail view.
+// HOW USED: authenticity certificate schema — unique certificateNumber, QR
+// code, authenticity hash, craft details and validity flag linking order +
+// product + artisan + buyer.
+
 const certificateSchema = new mongoose.Schema({
   order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true },
   product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
@@ -18,6 +24,7 @@ const certificateSchema = new mongoose.Schema({
   isValid: { type: Boolean, default: true }
 }, { timestamps: true });
 
+// HOW USED: public QR-scan verification lookup by qrCode.
 certificateSchema.index({ qrCode: 1 });
 
 const Certificate = mongoose.model('Certificate', certificateSchema);

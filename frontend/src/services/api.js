@@ -1,5 +1,12 @@
 import axios from 'axios';
 
+// WHERE USED: every file in services/ (adminApi, artisanApplicationService,
+// artisanService, authService, cartService, certificateService, craftStoryService,
+// donationService, giTagService, orderService, productService, reviewService,
+// wishlistService, workshopService).
+// HOW USED: shared axios instance — default export `api` is used for all
+// backend calls; the named `multipart` export is passed as the config for
+// FormData uploads.
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
   headers: {
@@ -36,6 +43,11 @@ api.interceptors.response.use(
 // Multipart uploads: the instance default is `Content-Type: application/json`,
 // which would make axios JSON-encode a FormData body. `false` removes the
 // header for this request only, so the browser can set the multipart boundary.
+
+// WHERE USED: authService.js (avatar upload), artisanService.js (profile/cover
+// image uploads), productService.js (product image uploads).
+// HOW USED: axios request config passed as the 3rd arg — `api.post(url, fd,
+// multipart)` so the browser sets the multipart boundary itself.
 export const multipart = { headers: { 'Content-Type': false } };
 
 export default api;

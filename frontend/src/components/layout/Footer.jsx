@@ -1,9 +1,15 @@
 import { Link } from 'react-router-dom';
 import { LogoMark, Wordmark } from '../common/Logo';
 
+// WHERE USED: App.jsx — rendered under every route with Header.
+// HOW USED: static site footer with no props — brand blurb, Shop/Discover/
+// Support link columns (react-router Link) and the copyright line.
+
 const colLink =
   'text-sm text-cream/70 transition hover:text-saffron';
 
+// WHERE USED: App.jsx only (no props).
+// HOW USED: renders the four-column footer described at the file top.
 function Footer() {
   return (
     <footer className="mt-auto bg-ink text-cream">

@@ -75,6 +75,8 @@ const ChartSkeleton = () => (
   </div>
 );
 
+// WHERE USED: /admin and /admin/dashboard — analytics charts inside Admin (index.jsx).
+// HOW USED: ChartJS Line/Bar/Doughnut fed by adminApi.statsTimeSeries; 3/6/12-month toggle.
 function DashboardCharts() {
   const [months, setMonths] = useState(6);
   const [data, setData] = useState(null);
@@ -85,6 +87,7 @@ function DashboardCharts() {
     setLoading(true);
     setError(null);
     try {
+      // QUERY: main — timeline, ordersByStatus, topCategories and topArtisans for the chart cards.
       const res = await adminApi.statsTimeSeries(months);
       setData(res.data);
     } catch (err) {

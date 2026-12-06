@@ -3,6 +3,11 @@ import { categoryLabel } from '../../constants/categories';
 import { inr } from '../../utils/format';
 import ProductImage from './ProductImage';
 
+// WHERE USED: Home (featured grid, first 4 eager) and Products (listing +
+// search results).
+// HOW USED: one <Link> card per `product` — responsive image, category,
+// name, artisan and price; `priority` switches the image to eager loading.
+
 // Responsive card delivery: one warm preset per device pixel ratio
 // (shared/imagePresets.js). `sizes` mirrors the grids the card is used in
 // (Products has a 256px filter sidebar; Home is full width).
@@ -59,7 +64,8 @@ function ProductCard({ product, priority = false }) {
   );
 }
 
-// Loading placeholder that mirrors the card's exact geometry (no layout shift).
+// WHERE USED: Products page while the listing request is in flight.
+// HOW USED: shimmer placeholder matching ProductCard's exact geometry (no layout shift).
 export function ProductCardSkeleton({ className = '' }) {
   return (
     <div

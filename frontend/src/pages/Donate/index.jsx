@@ -8,6 +8,13 @@ import { useAuth } from '../../context/AuthContext';
 import { CATEGORIES } from '../../constants/categories';
 import { inr } from '../../utils/format';
 
+// WHERE USED: /donate — public donation route in App.jsx (About page CTA,
+// customer dashboard "Crafts supported" card).
+// HOW USED: loads public impact totals via donationService.getAll(); the form
+// records a gift with donationService.create() and, when "Pay online" is
+// selected, runs Razorpay through runRazorpayPayment() from orderService;
+// requires AuthContext sign-in and shows a receipt card after giving.
+
 const PRESETS = [100, 250, 500, 1000, 2500];
 
 const formatDate = (value) =>
@@ -27,9 +34,13 @@ function Donate() {
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState(null);
 
+  // WHERE USED: on mount and the "Try again" button in the impact panel.
+  // HOW USED: fetches recent donations + raised totals for the hero stats and
+  // "Recent gifts" feed.
   const loadImpact = useCallback(async () => {
     setImpact((prev) => ({ ...prev, loading: true, error: null }));
     try {
+      // QUERY: main — public donation feed (latest 6) with aggregate totals.
       const res = await donationService.getAll({ page: 1, limit: 6 });
       setImpact({
         loading: false,
@@ -47,11 +58,17 @@ function Donate() {
     loadImpact();
   }, [loadImpact]);
 
+  // HOW USED: preset amount buttons and the custom amount input both go through
+  // here, clearing any amount error.
   const chooseAmount = (value) => {
     setAmount(value);
     setAmountError(null);
   };
 
+  // WHERE USED: donation form submit ("Donate & Pay" / "Record Pledge").
+  // HOW USED: validates amount + sign-in, creates the donation, optionally runs
+  // the Razorpay payment (falling back to a pending pledge), shows the receipt
+  // and refreshes the impact totals.
   const submit = async (e) => {
     e.preventDefault();
     const value = Number(amount);
@@ -72,12 +89,14 @@ function Donate() {
       if (craftType) payload.craftType = craftType;
       if (message.trim()) payload.message = message.trim();
 
+      // QUERY: main — record the donation pledge/gift for the signed-in user.
       const res = await donationService.create(payload);
       const created = res.data.donation;
       let status = created?.paymentStatus || 'pending';
 
       if (payOnline && created?._id) {
         try {
+          // QUERY: main — open Razorpay and verify payment against the donation.
           const verified = await runRazorpayPayment({
             referenceType: 'donation',
             referenceId: created._id,
@@ -113,6 +132,8 @@ function Donate() {
     }
   };
 
+  // WHERE USED: "Make another donation" button on the receipt card.
+  // HOW USED: clears the receipt and resets all form fields to defaults.
   const reset = () => {
     setReceipt(null);
     setAmount(500);

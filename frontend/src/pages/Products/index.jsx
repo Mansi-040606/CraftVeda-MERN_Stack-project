@@ -13,6 +13,11 @@ const SORT_OPTIONS = [
 
 const PAGE_SIZE = 12;
 
+// WHERE USED: /products — public catalogue route in App.jsx.
+// HOW USED: filter sidebar (debounced search, category chips, price range,
+// sort select) drives productService.getAll GET /api/products with
+// search/category/minPrice/maxPrice/sort/page params; grid of ProductCards
+// with pagination, error retry and clear-filters states.
 function Products() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -32,17 +37,18 @@ function Products() {
   const [priceInputs, setPriceInputs] = useState({ min: '', max: '' });
   const [sort, setSort] = useState('-createdAt');
 
-  // Debounce the search box.
+  // HOW USED: debounces the search box into appliedSearch after 400 ms.
   useEffect(() => {
     const timer = setTimeout(() => setAppliedSearch(search.trim()), 400);
     return () => clearTimeout(timer);
   }, [search]);
 
-  // Any filter change resets to page 1.
+  // HOW USED: any filter/sort change resets the grid to page 1.
   useEffect(() => {
     setPage(1);
   }, [appliedSearch, category, sort, minPrice, maxPrice]);
 
+  // HOW USED: builds the query from current filters and refetches the page.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -53,6 +59,7 @@ function Products() {
       if (minPrice) params.minPrice = minPrice;
       if (maxPrice) params.maxPrice = maxPrice;
 
+      // QUERY: main — product list with search/category/price/sort filters.
       const res = await productService.getAll(params);
       setProducts(res.data.products || []);
       setPages(res.data.pages || 1);
@@ -68,11 +75,16 @@ function Products() {
     load();
   }, [load, retryKey]);
 
+  // WHERE USED: "Apply Price" button and Enter key in the price inputs.
+  // HOW USED: commits the min/max inputs into the applied price filter (which
+  // resets to page 1 via the effect above).
   const applyPrice = () => {
     setMinPrice(priceInputs.min.trim());
     setMaxPrice(priceInputs.max.trim());
   };
 
+  // WHERE USED: sidebar "Clear" link and the empty-state "Clear Filters" button.
+  // HOW USED: resets every filter, sort and page back to defaults.
   const clearFilters = () => {
     setSearch('');
     setAppliedSearch('');

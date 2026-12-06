@@ -7,6 +7,8 @@ import DashboardCharts from './DashboardCharts';
 
 const inr = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 
+// WHERE USED: /admin and /admin/dashboard — admin overview page (App.jsx).
+// HOW USED: AdminShell layout, adminApi.stats() for totals, quick links to sub-pages.
 function Admin() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -16,6 +18,7 @@ function Admin() {
     setLoading(true);
     setError(null);
     try {
+      // QUERY: main — dashboard totals (users/orders/products/revenue) plus recent orders and top products.
       const res = await adminApi.stats();
       setStats(res.data.stats);
     } catch (err) {

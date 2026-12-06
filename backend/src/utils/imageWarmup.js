@@ -1,15 +1,20 @@
 import { presetUrl, isCloudinaryImageUrl } from '../../../shared/imagePresets.js';
 
-// A browser-like Accept header matters: f_auto picks the format from it, and a
-// bot-style header would warm a DIFFERENT derived asset than the one the
-// browser later asks for (defeating the whole warm pass).
+// WHERE USED: scripts/warmImages.js (scheduled/startup cache warm pass).
+// HOW USED: builds every preset URL for stored product/cover/avatar assets and
+// fetches them with a small worker pool so the first real visitor gets warm
+// Cloudinary cache entries instead of on-demand transform latency.
+
+// HOW USED: browser-like Accept header — f_auto picks format from it; a bot-style
+// header would warm a DIFFERENT derived asset than the browser later requests.
 const BROWSER_ACCEPT = 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8';
 
-// Low enough to be polite, high enough that a full pass finishes quickly.
+// HOW USED: worker-pool size — low enough to be polite, high enough that a
+// full pass finishes quickly.
 const DEFAULT_CONCURRENCY = 4;
 
-// Which presets each stored asset is actually served with on the site.
-// (Anything the frontend never requests is not worth a cache entry.)
+// HOW USED: which presets each stored asset role is actually served with on
+// the site (anything the frontend never requests is not worth a cache entry).
 export const WARM_PRESETS_BY_ROLE = Object.freeze({
   // product gallery/cards/detail/lightbox
   product: ['card_360', 'card_640', 'detail_640', 'detail_1000', 'thumb_140', 'lightbox_1600'],
@@ -17,12 +22,8 @@ export const WARM_PRESETS_BY_ROLE = Object.freeze({
   avatar: ['avatar_160'],
 });
 
-/**
- * Builds the full request list: one preset URL per (asset, preset) pair,
- * deduplicated (many products share nothing, but re-listed covers/avatars do).
- * @param {Array<{ url: string, role: keyof typeof WARM_PRESETS_BY_ROLE }>} assets
- * @returns {string[]}
- */
+// HOW USED: builds the full request list — one preset URL per (asset, preset)
+// pair, deduplicated across assets.
 export const buildWarmUrls = (assets) => {
   const seen = new Set();
   for (const { url, role } of assets) {
@@ -34,12 +35,9 @@ export const buildWarmUrls = (assets) => {
   return [...seen];
 };
 
-/**
- * Requests every URL with a small worker pool.
- * @param {string[]} urls
- * @param {{concurrency?: number, onResult?: (r: {url: string, ms: number, ok: boolean, status: number}) => void}} [options]
- * @returns {Promise<{ total: number, ok: number, failed: number, ms: number, bytes: number }>}
- */
+// HOW USED: requests every URL with a small worker pool using the browser
+// Accept header; returns aggregate stats (total/ok/failed/ms/bytes) and reports
+// each result through onResult for logging.
 export const warmUrls = async (urls, { concurrency = DEFAULT_CONCURRENCY, onResult } = {}) => {
   const started = Date.now();
   const queue = [...urls];

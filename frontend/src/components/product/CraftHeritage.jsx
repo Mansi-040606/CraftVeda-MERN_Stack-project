@@ -1,3 +1,8 @@
+// WHERE USED: ProductDetail — under the product info when the API returns a
+// GI tag, craftType or material.
+// HOW USED: presentational panel taking giTag/craftType/material props;
+// renders nothing when there is nothing to show.
+
 /**
  * "Craft heritage" panel — explains the Geographical Indication (GI) tag and
  * traditional technique behind a product when the API returns one.

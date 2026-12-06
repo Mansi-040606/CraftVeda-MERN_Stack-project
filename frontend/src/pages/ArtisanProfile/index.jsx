@@ -8,6 +8,11 @@ import StarRating from '../../components/review/StarRating';
 import ReviewCard from '../../components/review/ReviewCard';
 import ProductImage from '../../components/product/ProductImage';
 
+// WHERE USED: /artisan/:id — public single-artisan route in App.jsx (from
+// artisan directory cards on /artisans).
+// HOW USED: loads artisan + their products (artisanService.getById/getProducts)
+// and reviews (reviewService.getArtisanReviews) for the :id param, then renders
+// hero, story, product links to /product/:id, review cards and info sidebar.
 function ArtisanProfile() {
   const { id } = useParams();
 
@@ -18,8 +23,12 @@ function ArtisanProfile() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // WHERE USED: called from the main :id effect whenever the artisan changes.
+  // HOW USED: fills reviews + rating summary; silently keeps an empty list on
+  // failure so the profile still renders.
   const loadReviews = useCallback(async () => {
     try {
+      // QUERY: main — reviews and average rating for this artisan.
       const res = await reviewService.getArtisanReviews(id);
       setReviews(res.data.reviews);
       setReviewSummary({ averageRating: res.data.averageRating, total: res.data.total });
@@ -29,13 +38,17 @@ function ArtisanProfile() {
     }
   }, [id]);
 
+  // HOW USED: on mount or :id change — fetches the artisan document and their
+  // product listings in parallel, with a cancellation guard.
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
 
     Promise.all([
+      // QUERY: main — single artisan document by :id.
       artisanService.getById(id),
+      // QUERY: main — products listed by this artisan.
       artisanService.getProducts(id),
     ])
       .then(([artisanRes, productsRes]) => {

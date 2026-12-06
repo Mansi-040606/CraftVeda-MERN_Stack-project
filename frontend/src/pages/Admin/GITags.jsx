@@ -18,6 +18,8 @@ const emptyForm = {
   isActive: true,
 };
 
+// WHERE USED: /admin/gi-tags — GI tag management (App.jsx).
+// HOW USED: AdminShell searchable/paginated GI tag table with add/edit form; adminApi.giTags() to list, createGITag()/updateGITag() to save, patchGITag() to toggle active.
 function AdminGITags() {
   const [giTags, setGITags] = useState([]);
   const [page, setPage] = useState(1);
@@ -39,6 +41,7 @@ function AdminGITags() {
     try {
       const params = { page, limit: 10 };
       if (search) params.search = search;
+      // QUERY: main — paginated GI tags with optional search.
       const res = await adminApi.giTags(params);
       setGITags(res.data.giTags || []);
       setPages(res.data.pages || 0);
@@ -56,9 +59,12 @@ function AdminGITags() {
     load();
   }, [load]);
 
+  // WHERE USED: Active/Inactive toggle button in each GI tag row.
+  // HOW USED: flip isActive via patch and reload the list.
   const toggle = async (giTag) => {
     setBusyId(giTag._id);
     try {
+      // QUERY: main — activate or deactivate a GI tag.
       await adminApi.patchGITag(giTag._id, { isActive: !giTag.isActive });
       toast.success(giTag.isActive ? 'GI tag deactivated' : 'GI tag activated');
       load();
@@ -94,6 +100,8 @@ function AdminGITags() {
     setShowForm(true);
   };
 
+  // WHERE USED: Add/Edit GI Tag form submit.
+  // HOW USED: validate required fields, then create or update via adminApi and reload.
   const save = async (e) => {
     e.preventDefault();
     if (!form.name.trim() || !form.type.trim() || !form.description.trim() || !form.state.trim()) {
@@ -121,9 +129,11 @@ function AdminGITags() {
       };
 
       if (editing) {
+        // QUERY: main — update an existing GI tag.
         await adminApi.updateGITag(editing._id, payload);
         toast.success('GI tag updated');
       } else {
+        // QUERY: main — create a new GI tag.
         await adminApi.createGITag(payload);
         toast.success('GI tag created');
       }

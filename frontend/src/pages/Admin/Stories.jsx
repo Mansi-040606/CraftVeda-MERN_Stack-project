@@ -20,6 +20,8 @@ const emptyForm = {
   featured: false,
 };
 
+// WHERE USED: /admin/stories — craft story management (App.jsx).
+// HOW USED: AdminShell story table with category filter and add/edit form; adminApi.stories() to list, createStory()/updateStory() to save, deleteStory() to remove.
 function AdminStories() {
   const [stories, setStories] = useState([]);
   const [page, setPage] = useState(1);
@@ -41,6 +43,7 @@ function AdminStories() {
     try {
       const params = { page, limit: 10 };
       if (category) params.category = category;
+      // QUERY: main — paginated craft stories with optional category filter.
       const res = await adminApi.stories(params);
       setStories(res.data.stories || []);
       setPages(res.data.pages || 0);
@@ -82,6 +85,8 @@ function AdminStories() {
     setShowForm(true);
   };
 
+  // WHERE USED: Add/Edit Craft Story form submit.
+  // HOW USED: validate title/content, build payload, create or update then reload.
   const save = async (e) => {
     e.preventDefault();
     if (!form.title.trim() || !form.content.trim()) {
@@ -106,9 +111,11 @@ function AdminStories() {
       if (form.slug.trim()) payload.slug = form.slug.trim();
 
       if (editing) {
+        // QUERY: main — update an existing craft story.
         await adminApi.updateStory(editing._id, payload);
         toast.success('Story updated');
       } else {
+        // QUERY: main — create and publish a craft story.
         await adminApi.createStory(payload);
         toast.success('Story published');
       }
@@ -121,10 +128,13 @@ function AdminStories() {
     }
   };
 
+  // WHERE USED: Delete button in each story table row.
+  // HOW USED: confirm() then DELETE the story and reload.
   const remove = async (story) => {
     if (!window.confirm(`Delete "${story.title}"? This cannot be undone.`)) return;
     setBusyId(story._id);
     try {
+      // QUERY: main — permanently delete a craft story.
       await adminApi.deleteStory(story._id);
       toast.success('Story deleted');
       load();

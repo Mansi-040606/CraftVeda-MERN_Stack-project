@@ -7,25 +7,29 @@ import {
   incomingTransformParams,
 } from '../../../shared/imagePresets.js';
 
-// The single source of truth for every delivery transform lives in
-// shared/imagePresets.js (imported by the frontend too). Two effects here:
-//   1. incoming — the stored original is capped at 1600px + q_auto on upload,
-//      so no raw URL can ever ship a huge file;
-//   2. eager    — all preset derivatives are generated at upload time, so the
-//      first visitor never pays Cloudinary's on-demand transform cost.
+// WHERE USED: routes/auth.js (POST /avatar), routes/artisans.js (profile/cover
+// image endpoints), routes/products.js (product image upload/delete/reorder).
+// HOW USED: multer memory upload + Cloudinary transport — validates real image
+// bytes, uploads buffers with a capped original transform, pre-generates preset
+// derivatives, and deletes assets by deriving public_id from stored URLs.
+
+// HOW USED: single source of truth lives in shared/imagePresets.js; the stored
+// original is capped at 1600px + q_auto on upload so no raw URL ships a huge file.
 const INCOMING_TRANSFORM = incomingTransformParams(ORIGINAL_CAP_TRANSFORM);
 
-// --- rules shared by every image endpoint ---------------------------------
+// HOW USED: upload limits shared by every image endpoint.
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB per file
 export const MAX_IMAGES_PER_PRODUCT = 6;
 export const MAX_PROFILE_IMAGES = 1;
 
+// HOW USED: accepted upload types — mimetype and extension must both pass.
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 const ALLOWED_EXT = /\.(jpe?g|png|webp)$/i;
-// Any extension Cloudinary may put on a delivered asset — used only to derive
-// the public_id back from a stored URL (upload rules stay at ALLOWED_EXT).
+// HOW USED: any extension Cloudinary may deliver — only used to derive the
+// public_id back from a stored URL (upload rules stay at ALLOWED_EXT).
 const DELIVERED_EXT = /\.(jpe?g|png|webp|gif|svg|avif|bmp|ico|tiff?)$/i;
 
+// HOW USED: Cloudinary folders for product vs profile assets.
 export const PRODUCT_FOLDER = 'craftveda/products';
 export const PROFILE_FOLDER = 'craftveda/profiles';
 
@@ -35,14 +39,14 @@ const credentials = () => ({
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
-// Read from process.env only, and never log the values.
+// HOW USED: reads Cloudinary keys from process.env only; never logs them.
 export const isCloudinaryConfigured = () => {
   const creds = credentials();
   return Boolean(creds.cloud_name && creds.api_key && creds.api_secret);
 };
 
-// Test-only hook: the E2E suite runs with fake credentials and CLOUDINARY_MOCK=1
-// so no real upload ever happens. Never set it outside tests.
+// HOW USED: test-only hook — E2E runs with CLOUDINARY_MOCK=1 so no real upload
+// ever happens; never set outside tests.
 const isMock = () => process.env.CLOUDINARY_MOCK === '1';
 
 const configureCloudinary = () => {
@@ -55,7 +59,9 @@ const configureCloudinary = () => {
   });
 };
 
-// 503 before anything is buffered or uploaded when the keys are absent.
+// WHERE USED: mounted before upload handlers in routes/auth.js, artisans.js,
+// products.js.
+// HOW USED: next(ApiError 503) before anything is buffered when keys are absent.
 export const requireCloudinary = (req, res, next) => {
   if (!isCloudinaryConfigured()) {
     return next(new ApiError(503, 'Image upload is not configured'));
@@ -63,12 +69,13 @@ export const requireCloudinary = (req, res, next) => {
   next();
 };
 
-// --- real file type sniffing (the browser-declared mimetype is not trusted) ---
+// HOW USED: magic-byte sniffing — the browser-declared mimetype is not trusted;
+// returns image/jpeg|png|webp or null.
 export const sniffImageMime = (buffer) => {
   if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
   if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return 'image/png';
-  // RIFF....WEBP
+  // HOW USED: RIFF....WEBP signature check.
   if (
     buffer.toString('ascii', 0, 4) === 'RIFF' &&
     buffer.toString('ascii', 8, 12) === 'WEBP'
@@ -78,7 +85,8 @@ export const sniffImageMime = (buffer) => {
   return null;
 };
 
-// Friendly 400s for every rejected file. Runs before any Cloudinary call.
+// HOW USED: friendly 400 ApiErrors for every rejected file; runs before any
+// Cloudinary call.
 export const validateImageFiles = (files) => {
   if (!Array.isArray(files) || files.length === 0) {
     throw new ApiError(400, 'Choose at least one image to upload');
@@ -98,7 +106,8 @@ export const validateImageFiles = (files) => {
   return files;
 };
 
-// --- multer: memory storage, buffers are streamed to Cloudinary --------------
+// HOW USED: multer memory storage — buffers are streamed to Cloudinary, never
+// written to disk.
 const storage = multer.memoryStorage();
 
 const upload = multer({
@@ -115,7 +124,9 @@ const upload = multer({
   }
 });
 
-// Wraps multer and turns its limit codes into friendly 400 responses.
+// WHERE USED: routes/auth.js /avatar, routes/artisans.js profile/cover,
+// routes/products.js POST /:id/images.
+// HOW USED: wraps multer and converts limit codes into friendly 400 responses.
 export const handleUpload = (field, maxFiles = 1) => (req, res, next) => {
   upload.array(field, maxFiles)(req, res, (err) => {
     if (!err) return next();
@@ -132,16 +143,15 @@ export const handleUpload = (field, maxFiles = 1) => (req, res, next) => {
   });
 };
 
-// --- Cloudinary transport ----------------------------------------------------
+// HOW USED: unique public_id generator and mock URL used when CLOUDINARY_MOCK=1.
 const randomId = () => `img_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 const mockUrl = (publicId) =>
   `https://res.cloudinary.com/mockcloud/image/upload/v1700000000/${publicId}.jpg`;
 
-// Pre-generates every preset derivative for a stored asset (fire-and-forget).
-// Best effort by design: a failure here never affects the upload — the image
-// simply falls back to Cloudinary's on-demand transform, and warmImages.js
-// covers legacy assets anyway.
+// HOW USED: fire-and-forget eager generation of every preset derivative;
+// best effort — a failure never affects the upload (on-demand transform and
+// warmImages.js cover the fallback).
 export const generatePresetDerivatives = (publicId) => {
   if (!publicId || isMock() || !isCloudinaryConfigured()) return Promise.resolve(undefined);
   try {
@@ -154,13 +164,9 @@ export const generatePresetDerivatives = (publicId) => {
   }
 };
 
-// Uploads one buffer. Returns { secure_url, public_id }.
-// The stored original is capped at 1600px (ORIGINAL_CAP_TRANSFORM), and all
-// preset derivatives are requested eagerly right after — see shared/imagePresets.js
-// for the transform strings used by both this upload and the client's srcset.
-// `transformation` (params object) is an escape hatch used ONLY by the seed
-// script (SVG artwork -> small JPEG); product/profile uploads always use the
-// plain incoming cap.
+// HOW USED: uploads one buffer via upload_stream with the capped incoming
+// transform (or the seed-script escape-hatch `transformation`), then kicks off
+// preset derivative generation without awaiting it. Returns { secure_url, public_id }.
 export const uploadImageBuffer = async (buffer, { folder, publicId, transformation } = {}) => {
   const targetFolder = folder || PRODUCT_FOLDER;
   const id = publicId || randomId();
@@ -186,8 +192,8 @@ export const uploadImageBuffer = async (buffer, { folder, publicId, transformati
         if (error) {
           return reject(new ApiError(502, 'Image upload failed — please try again'));
         }
-        // Do not await: preset generation runs in the background so the upload
-        // response stays fast while the first visitor finds warm cache entries.
+        // HOW USED: do not await — preset generation runs in the background so
+        // the upload response stays fast while the first visitor finds warm entries.
         generatePresetDerivatives(result.public_id);
         resolve({ secure_url: result.secure_url, public_id: result.public_id });
       }
@@ -196,9 +202,9 @@ export const uploadImageBuffer = async (buffer, { folder, publicId, transformati
   });
 };
 
-// Derives the Cloudinary public_id from a stored secure_url.
-// Chosen over a parallel DB field because Product.images stays a plain string
-// array (nothing to migrate, order/delete/reorder can never drift out of sync).
+// HOW USED: derives the Cloudinary public_id from a stored secure_url — keeps
+// Product.images a plain string array so nothing has to migrate and order/
+// delete/reorder can never drift out of sync with a parallel DB field.
 export const publicIdFromUrl = (url) => {
   if (typeof url !== 'string') return null;
   const marker = '/image/upload/';
@@ -214,7 +220,7 @@ export const publicIdFromUrl = (url) => {
     segments.length > 1 &&
     (segments[0].includes(',') || /^v\d+$/.test(segments[0]))
   ) {
-    segments.shift(); // transformation + version segments
+    segments.shift(); // HOW USED: strip transformation + version segments.
   }
   if (segments.length === 0) return null;
 
@@ -226,7 +232,7 @@ export const publicIdFromUrl = (url) => {
   return publicId || null;
 };
 
-// Best-effort remote delete: never throws, never blocks a local delete.
+// HOW USED: best-effort remote delete — never throws, never blocks a local delete.
 export const destroyImageByUrl = async (url) => {
   const publicId = publicIdFromUrl(url);
   if (!publicId || !isCloudinaryConfigured() || isMock()) return false;
@@ -239,12 +245,13 @@ export const destroyImageByUrl = async (url) => {
   }
 };
 
-// Deletes many images without ever failing the caller.
+// HOW USED: deletes many images without ever failing the caller.
 export const destroyImageUrls = async (urls = []) => {
   await Promise.allSettled(urls.filter(Boolean).map((url) => destroyImageByUrl(url)));
 };
 
-// Uploads several buffers in order; rolls back anything already uploaded if one fails.
+// HOW USED: uploads several buffers in order; rolls back anything already
+// uploaded (via destroyImageUrls) if one fails.
 export const uploadImageBuffers = async (files, { folder } = {}) => {
   const uploaded = [];
   try {

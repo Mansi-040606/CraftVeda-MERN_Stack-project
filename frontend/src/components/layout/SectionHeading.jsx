@@ -1,3 +1,8 @@
+// WHERE USED: Home page — five storefront section headers (products, artisans,
+// workshops, stories, GI tags).
+// HOW USED: takes eyebrow/title/subtitle/action/center props; `action` is
+// usually a right-aligned "view all" link.
+
 /**
  * Shared section heading for the storefront: small saffron eyebrow, serif
  * title, optional subtitle and a right-aligned "view all" link.

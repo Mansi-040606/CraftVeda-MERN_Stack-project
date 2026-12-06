@@ -1,6 +1,10 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
+// WHERE USED: App.jsx — wraps every protected <Route> element.
+// HOW USED: shows a loading screen while the session resolves, redirects to
+// /auth (with return location) when logged out, and sends users to their
+// role's dashboard when the route's allowedRoles excludes their role.
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { isAuthenticated, user, loading } = useAuth();
   const location = useLocation();
@@ -25,6 +29,9 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
   return children;
 };
 
+// WHERE USED: ProtectedRoute role-denial branch.
+// HOW USED: maps each role to its home dashboard so wrong-role visitors land
+// somewhere valid instead of a 403 page.
 const getDashboardPath = (role) => {
   switch (role) {
     case 'CUSTOMER':

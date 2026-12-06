@@ -1,5 +1,11 @@
 import mongoose from 'mongoose';
 
+// WHERE USED: controllers/workshopController.js (book/list/cancel/artisan
+// booking management) and routes/payments.js (Razorpay capture/webhook updates)
+// mounted by routes/workshops.js.
+// HOW USED: workshop booking schema — chosen session slot, participant count,
+// payment/status enums, join link, and post-workshop feedback.
+
 const workshopBookingSchema = new mongoose.Schema({
   workshop: { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop', required: true },
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -29,7 +35,10 @@ const workshopBookingSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 }, { timestamps: true });
 
+// HOW USED: seat-availability checks for a workshop's session date.
 workshopBookingSchema.index({ workshop: 1, scheduleDate: 1 });
+
+// HOW USED: "my bookings" list per user.
 workshopBookingSchema.index({ user: 1 });
 
 const WorkshopBooking = mongoose.model('WorkshopBooking', workshopBookingSchema);

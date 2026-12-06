@@ -1,6 +1,11 @@
 import { useState } from 'react';
 
+// WHERE USED: ReviewsSection, ReviewForm, ReviewCard, ProductDetail,
+// Artisans list, Home, ArtisanProfile.
+// HOW USED: 0–5 star display for `value`; pass `onChange` to make it a
+// clickable picker (hover previews the choice), `size` sets the text-size class.
 function StarRating({ value = 0, onChange, size = 'text-lg' }) {
+  // HOW USED: hover preview while interactive; ignored in read-only mode.
   const [hovered, setHovered] = useState(0);
   const numericValue = Math.min(5, Math.max(0, Number(value) || 0));
   const interactive = typeof onChange === 'function';

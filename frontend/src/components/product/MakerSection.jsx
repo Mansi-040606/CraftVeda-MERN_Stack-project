@@ -1,6 +1,11 @@
 import { Link } from 'react-router-dom';
 import ProductImage from './ProductImage';
 
+// WHERE USED: ProductDetail — below the product info.
+// HOW USED: takes the product's `artisan` object; renders cover, avatar,
+// location, verified badge, craft tags, story and a studio link;
+// returns null when no artisan is attached.
+
 /**
  * "Meet the maker" block shown on the product page — the human story behind
  * the object, with the artisan's portrait, location and craft specialities.

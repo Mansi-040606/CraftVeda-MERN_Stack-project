@@ -1,5 +1,13 @@
 import mongoose from 'mongoose';
 
+// WHERE USED: routes/artisans.js (profile CRUD), routes/admin.js (stats),
+// routes/artisanApplications.js (approval creates profile), routes/products.js
+// (owner checks), controllers/workshopController.js, controllers/reviewController.js,
+// controllers/cartController.js, controllers/artisanController.js, scripts/warmImages.js.
+// HOW USED: artisan profile schema — business info, craft types, GeoJSON
+// location, GI tag, bank details, verification flag and denormalized sales/
+// rating counters.
+
 const artisanSchema = new mongoose.Schema({
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   businessName: { type: String, required: true },
@@ -39,8 +47,13 @@ const artisanSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 }, { timestamps: true });
 
+// HOW USED: geo/nearby artisan queries on the GeoJSON point.
 artisanSchema.index({ location: '2dsphere' });
+
+// HOW USED: craft-type facet filter on artisan listings.
 artisanSchema.index({ craftTypes: 1 });
+
+// HOW USED: city/state filter on artisan directory queries.
 artisanSchema.index({ city: 1, state: 1 });
 
 const Artisan = mongoose.model('Artisan', artisanSchema);

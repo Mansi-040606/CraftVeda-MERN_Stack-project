@@ -6,12 +6,20 @@ import { orderService, loadRazorpay } from '../../services/orderService';
 import { toast, errMsg } from '../../components/Toast';
 import { inr } from '../../utils/format';
 
+// WHERE USED: /checkout — protected CUSTOMER/ARTISAN route in App.jsx (from
+// Cart's "Proceed to Checkout").
+// HOW USED: reads CartContext cart + AuthContext user for prefill; address
+// validation, order creation via orderService.create(), COD or Razorpay flow
+// (orderService.createPayment/verifyPayment + loadRazorpay), then clearCart()
+// and redirect to /order/:id.
+
 const PAYMENT_OPTIONS = [
   { value: 'cod', label: 'Cash on Delivery', hint: 'Pay when your order arrives', online: false },
   { value: 'razorpay', label: 'Pay Online', hint: 'Choose an available method in secure Razorpay Checkout', online: true },
 ];
 
-// Turns backend errors into something a shopper can act on.
+// HOW USED: maps backend order/payment failures to shopper-friendly messages
+// (e.g. Razorpay not configured).
 const friendlyError = (err, fallback) => {
   const raw = errMsg(err, fallback);
   if (/razorpay is not configured/i.test(raw)) {
@@ -20,6 +28,8 @@ const friendlyError = (err, fallback) => {
   return raw;
 };
 
+// UI: Protected /checkout page.
+// POST /api/orders creates the MongoDB Order document and updates Product stock.
 function Checkout() {
   const { user } = useAuth();
   const { cart, loading, loadError, reload, clearCart } = useCart();
@@ -38,7 +48,8 @@ function Checkout() {
   const [orderId, setOrderId] = useState(null); // order created but not paid yet
   const [failure, setFailure] = useState(null);
 
-  // Prefill from the saved profile address once it loads; never overwrite typed input.
+  // HOW USED: prefill shipping fields from the saved profile address once the
+  // user loads; never overwrites what the shopper already typed.
   useEffect(() => {
     const address = user?.address;
     if (!address) return;
@@ -61,11 +72,15 @@ function Checkout() {
   const isOnline = paymentMethod !== 'cod';
   const locked = Boolean(orderId); // unpaid order already exists → only retry payment
 
+  // HOW USED: updates one address field and clears its validation error.
   const setField = (name, value) => {
     setForm((prev) => ({ ...prev, [name]: value }));
     setErrors((prev) => ({ ...prev, [name]: undefined }));
   };
 
+  // WHERE USED: called by handlePlaceOrder before creating the order.
+  // HOW USED: checks required address fields + 6-digit PIN and stores per-field
+  // error messages for renderField.
   const validate = () => {
     const next = {};
     if (!form.street.trim()) next.street = 'Street address is required';
@@ -78,7 +93,12 @@ function Checkout() {
   };
 
   // Creates the Razorpay order on the backend, opens the checkout and verifies the signature.
+  // WHERE USED: handlePlaceOrder when paymentMethod is online (razorpay).
+  // HOW USED: gets a Razorpay order from the backend, opens the modal, verifies
+  // the signature on success, and rejects on dismiss/failure (order stays unpaid
+  // so the shopper can retry).
   const payWithRazorpay = async (id) => {
+    // QUERY: main — create a Razorpay payment for the existing order (skips if already paid).
     const payRes = await orderService.createPayment({
       referenceType: 'order',
       referenceId: id,
@@ -121,6 +141,7 @@ function Checkout() {
           if (settled) return;
           settled = true;
           try {
+            // QUERY: main — verify the Razorpay signature server-side after payment.
             await orderService.verifyPayment({
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
@@ -149,6 +170,10 @@ function Checkout() {
     });
   };
 
+  // WHERE USED: "Place Order" / "Retry Payment" button in the summary card.
+  // HOW USED: validates the address, creates the order once (then reuses the
+  // saved orderId for retries), runs the Razorpay flow for online payment,
+  // clears the cart and navigates to /order/:id on success.
   const handlePlaceOrder = async () => {
     if (submitting) return;
     if (!validate()) return;
@@ -160,6 +185,7 @@ function Checkout() {
 
     try {
       if (!createdId) {
+        // QUERY: main — create the order from cart ids/quantities; server prices, taxes and checks stock.
         const res = await orderService.create({
           // Only ids and quantities — the server prices and checks stock.
           items: availableItems.map((item) => ({
@@ -199,6 +225,8 @@ function Checkout() {
     }
   };
 
+  // HOW USED: renders one labelled address input with its validation error;
+  // fields lock while an unpaid order exists or a submit is in flight.
   const renderField = (name, label, placeholder) => (
     <div>
       <label htmlFor={name} className="text-sm text-ink-soft font-medium">

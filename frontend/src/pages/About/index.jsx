@@ -1,5 +1,8 @@
 import { Link } from 'react-router-dom';
 
+// WHERE USED: /about — public heritage/brand story route in App.jsx.
+// HOW USED: static content page (no services); CTA Links navigate to
+// /stories, /donate and /verify.
 function About() {
   return (
     <div className="min-h-screen bg-cream">

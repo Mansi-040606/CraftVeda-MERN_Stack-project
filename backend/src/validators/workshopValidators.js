@@ -1,10 +1,13 @@
 import { body, param, query } from 'express-validator';
 
+// HOW USED: allowed enum values shared by the workshop list/create/update chains.
 const DURATION_UNITS = ['minutes', 'hours', 'days'];
 const LEVELS = ['beginner', 'intermediate', 'advanced', 'all'];
 const LOCATION_TYPES = ['online', 'offline', 'hybrid'];
 
-// Rules for GET /api/workshops — public, paginated + filterable list.
+// WHERE USED: GET /api/workshops — public workshop list (workshops.js listWorkshops).
+// HOW USED: query chain run by `validate` — page/limit bounds, craftType/level/
+// location/city/search filters, from/to ISO date range.
 export const listWorkshopsValidators = [
   query('page')
     .optional()
@@ -43,22 +46,39 @@ export const listWorkshopsValidators = [
     .isISO8601().withMessage('To date must be a valid date')
 ];
 
-// Shared schedule-slot rules (used by create/update).
+// WHERE USED: shared by POST /api/workshops/mine and PUT /api/workshops/mine/:id.
+// HOW USED: body chain — schedule slots need an ISO date plus HH:mm start/end,
+// and each slot's endTime must be later than its startTime.
 const scheduleValidators = [
   body('schedule')
     .optional()
-    .isArray().withMessage('Schedule must be an array'),
+    .isArray({ min: 1 }).withMessage('Add at least one scheduled session'),
   body('schedule.*.date')
     .notEmpty().withMessage('Schedule date is required').bail()
     .isISO8601().withMessage('Schedule date must be a valid date'),
   body('schedule.*.startTime')
     .notEmpty().withMessage('Start time is required').bail()
-    .isString().withMessage('Start time must be a string'),
+    .matches(/^([01]\d|2[0-3]):[0-5]\d$/).withMessage('Start time must use 24-hour HH:mm format'),
   body('schedule.*.endTime')
     .notEmpty().withMessage('End time is required').bail()
-    .isString().withMessage('End time must be a string')
+    .matches(/^([01]\d|2[0-3]):[0-5]\d$/).withMessage('End time must use 24-hour HH:mm format'),
+  body('schedule')
+    .optional()
+    .custom((schedule) =>
+      Array.isArray(schedule) &&
+      schedule.every((slot) =>
+        slot &&
+        typeof slot.startTime === 'string' &&
+        typeof slot.endTime === 'string' &&
+        slot.endTime > slot.startTime
+      )
+    )
+    .withMessage('Each session end time must be later than its start time')
 ];
 
+// WHERE USED: shared by create/update workshop bodies (POST/PUT /api/workshops/mine).
+// HOW USED: optional materials array — each entry needs a name string and an
+// optional description string.
 const materialValidators = [
   body('materials')
     .optional()
@@ -71,7 +91,11 @@ const materialValidators = [
     .isString().withMessage('Material description must be a string')
 ];
 
-// Rules for POST /api/workshops/mine — artisan creates a workshop.
+// WHERE USED: POST /api/workshops/mine — artisan creates a workshop
+// (protect + artisanOnly + validate in workshops.js).
+// HOW USED: body chain — required title/description/craftType/duration/
+// maxParticipants/price; optional level/language/images/video; offline
+// locations need venue name + address; then schedule and materials.
 export const createWorkshopValidators = [
   body('title')
     .notEmpty().withMessage('Title is required').bail()
@@ -116,24 +140,74 @@ export const createWorkshopValidators = [
     .isString().withMessage('Video URL must be a string'),
   body('location')
     .optional()
-    .isObject().withMessage('Location must be an object'),
+    .isObject().withMessage('Location must be an object').bail()
+    .custom((location) => {
+      if (location.type === 'online') return true;
+      const requiredFields = ['venueName', 'address'];
+      return requiredFields.every((field) => typeof location[field] === 'string' && location[field].trim());
+    })
+    .withMessage('In-person workshops need a venue name and a complete written address'),
   body('location.type')
     .optional()
     .isIn(LOCATION_TYPES).withMessage(`Location type must be one of: ${LOCATION_TYPES.join(', ')}`),
+  body('location.phone')
+    .optional()
+    .isString().withMessage('Workshop phone must be a string'),
+  body('location.alternativeLocation')
+    .optional()
+    .isObject().withMessage('Alternative location must be an object').bail()
+    .custom((alternativeLocation) => {
+      const hasName = Boolean(String(alternativeLocation.venueName || '').trim());
+      const hasAddress = Boolean(String(alternativeLocation.address || '').trim());
+      return hasName === hasAddress;
+    })
+    .withMessage('Provide both the alternative venue name and its complete address'),
+  body('location.alternativeLocation.venueName')
+    .optional()
+    .isString().withMessage('Alternative venue name must be a string'),
+  body('location.alternativeLocation.address')
+    .optional()
+    .isString().withMessage('Alternative address must be a string'),
   body('location.address')
     .optional()
     .isString().withMessage('Location address must be a string'),
+  body('location.venueName')
+    .optional()
+    .isString().withMessage('Venue name must be a string'),
+  body('location.unit')
+    .optional()
+    .isString().withMessage('Unit / door number must be a string'),
+  body('location.building')
+    .optional()
+    .isString().withMessage('Building name must be a string'),
+  body('location.landmark')
+    .optional()
+    .isString().withMessage('Landmark must be a string'),
+  body('location.district')
+    .optional()
+    .isString().withMessage('District must be a string'),
   body('location.city')
     .optional()
     .isString().withMessage('Location city must be a string'),
   body('location.state')
     .optional()
     .isString().withMessage('Location state must be a string'),
+  body('location.pincode')
+    .optional()
+    .matches(/^\d{6}$/).withMessage('PIN code must contain 6 digits'),
+  body('location.country')
+    .optional()
+    .isString().withMessage('Country must be a string'),
+  body('schedule')
+    .isArray({ min: 1 }).withMessage('Add at least one scheduled session'),
   ...scheduleValidators,
   ...materialValidators
 ];
 
-// Rules for PUT /api/workshops/mine/:id — every field optional (partial update).
+// WHERE USED: PUT /api/workshops/mine/:id — artisan partial update
+// (protect + artisanOnly + validate in workshops.js).
+// HOW USED: param id must be a MongoId; every other field is optional but
+// carries the same shape and rules as create.
 export const updateWorkshopValidators = [
   param('id').isMongoId().withMessage('Workshop id must be a valid id'),
   body('title')
@@ -180,19 +254,64 @@ export const updateWorkshopValidators = [
     .isString().withMessage('Video URL must be a string'),
   body('location')
     .optional()
-    .isObject().withMessage('Location must be an object'),
+    .isObject().withMessage('Location must be an object').bail()
+    .custom((location) => {
+      if (location.type === 'online') return true;
+      const requiredFields = ['venueName', 'address'];
+      return requiredFields.every((field) => typeof location[field] === 'string' && location[field].trim());
+    })
+    .withMessage('In-person workshops need a venue name and a complete written address'),
   body('location.type')
     .optional()
     .isIn(LOCATION_TYPES).withMessage(`Location type must be one of: ${LOCATION_TYPES.join(', ')}`),
+  body('location.phone')
+    .optional()
+    .isString().withMessage('Workshop phone must be a string'),
+  body('location.alternativeLocation')
+    .optional()
+    .isObject().withMessage('Alternative location must be an object').bail()
+    .custom((alternativeLocation) => {
+      const hasName = Boolean(String(alternativeLocation.venueName || '').trim());
+      const hasAddress = Boolean(String(alternativeLocation.address || '').trim());
+      return hasName === hasAddress;
+    })
+    .withMessage('Provide both the alternative venue name and its complete address'),
+  body('location.alternativeLocation.venueName')
+    .optional()
+    .isString().withMessage('Alternative venue name must be a string'),
+  body('location.alternativeLocation.address')
+    .optional()
+    .isString().withMessage('Alternative address must be a string'),
   body('location.address')
     .optional()
     .isString().withMessage('Location address must be a string'),
+  body('location.venueName')
+    .optional()
+    .isString().withMessage('Venue name must be a string'),
+  body('location.unit')
+    .optional()
+    .isString().withMessage('Unit / door number must be a string'),
+  body('location.building')
+    .optional()
+    .isString().withMessage('Building name must be a string'),
+  body('location.landmark')
+    .optional()
+    .isString().withMessage('Landmark must be a string'),
+  body('location.district')
+    .optional()
+    .isString().withMessage('District must be a string'),
   body('location.city')
     .optional()
     .isString().withMessage('Location city must be a string'),
   body('location.state')
     .optional()
     .isString().withMessage('Location state must be a string'),
+  body('location.pincode')
+    .optional()
+    .matches(/^\d{6}$/).withMessage('PIN code must contain 6 digits'),
+  body('location.country')
+    .optional()
+    .isString().withMessage('Country must be a string'),
   body('isActive')
     .optional()
     .isBoolean().withMessage('isActive must be a boolean').toBoolean(),
@@ -200,7 +319,10 @@ export const updateWorkshopValidators = [
   ...materialValidators
 ];
 
-// Rules for POST /api/workshops/:id/book — a customer books seats.
+// WHERE USED: POST /api/workshops/:id/book — customer books seats
+// (protect + validate in workshops.js).
+// HOW USED: param id must be a MongoId; body needs scheduleDate (ISO),
+// participants ≥ 1, and HH:mm start/end times for the chosen session.
 export const bookWorkshopValidators = [
   param('id').isMongoId().withMessage('Workshop id must be a valid id'),
   body('scheduleDate')
@@ -210,23 +332,24 @@ export const bookWorkshopValidators = [
     .notEmpty().withMessage('Participants are required').bail()
     .isInt({ min: 1 }).withMessage('Participants must be an integer of at least 1').toInt(),
   body('startTime')
-    .optional()
-    .isString().withMessage('Start time must be a string').bail()
-    .trim()
-    .notEmpty().withMessage('Start time cannot be empty'),
+    .notEmpty().withMessage('Choose a published session start time').bail()
+    .matches(/^([01]\d|2[0-3]):[0-5]\d$/).withMessage('Start time must use 24-hour HH:mm format'),
   body('endTime')
-    .optional()
-    .isString().withMessage('End time must be a string').bail()
-    .trim()
-    .notEmpty().withMessage('End time cannot be empty')
+    .notEmpty().withMessage('Choose a published session end time').bail()
+    .matches(/^([01]\d|2[0-3]):[0-5]\d$/).withMessage('End time must use 24-hour HH:mm format')
 ];
 
-// Rules for any route with a single workshop id in the path.
+// WHERE USED: GET /api/workshops/:id, DELETE /api/workshops/mine/:id,
+// GET /api/workshops/mine/:id/bookings, DELETE /api/workshops/bookings/:id.
+// HOW USED: single param chain — :id must be a valid MongoId before the handler runs.
 export const idParamValidators = [
   param('id').isMongoId().withMessage('Workshop id must be a valid id')
 ];
 
-// Rules for PATCH /api/workshops/mine/:id/bookings/:bookingId.
+// WHERE USED: PATCH /api/workshops/mine/:id/bookings/:bookingId — artisan
+// updates one of their workshop's bookings.
+// HOW USED: both params must be MongoIds; optional status in
+// booked/confirmed/completed/cancelled and optional trimmed joinLink string.
 export const updateBookingValidators = [
   param('id').isMongoId().withMessage('Workshop id must be a valid id'),
   param('bookingId').isMongoId().withMessage('Booking id must be a valid id'),

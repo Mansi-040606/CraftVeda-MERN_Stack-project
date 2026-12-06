@@ -7,6 +7,7 @@ import { runRazorpayPayment } from '../../services/orderService';
 import { useAuth } from '../../context/AuthContext';
 import WorkshopImage from '../../components/workshops/WorkshopImage';
 import { inr } from '../../utils/format';
+import { formatWorkshopAddress, isUpcomingWorkshopSession } from '../../utils/workshop';
 
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -23,9 +24,6 @@ function WorkshopDetail() {
 
   const [participants, setParticipants] = useState(1);
   const [slotIndex, setSlotIndex] = useState('');
-  const [customDate, setCustomDate] = useState('');
-  const [startTime, setStartTime] = useState('');
-  const [endTime, setEndTime] = useState('');
   const [payOnline, setPayOnline] = useState(false);
 
   const load = useCallback(async () => {
@@ -55,29 +53,22 @@ function WorkshopDetail() {
     if (!workshop?.schedule) return [];
     return workshop.schedule
       .map((slot, index) => ({ ...slot, index }))
-      .filter((slot) => slot.date && new Date(slot.date).getTime() > Date.now())
+      .filter((slot) => slot.endTime && isUpcomingWorkshopSession(slot))
       .sort((a, b) => new Date(a.date) - new Date(b.date));
   }, [workshop]);
 
   const isOwnWorkshop = !!user && !!workshop?.artisan?.user && String(workshop.artisan.user) === String(user._id);
-  const tomorrow = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().slice(0, 10);
-  }, []);
 
   useEffect(() => {
     setParticipants(1);
     setSlotIndex(upcomingSlots.length ? '0' : '');
-    setCustomDate('');
-    setStartTime('');
-    setEndTime('');
   }, [upcomingSlots.length, id]);
 
   const canBook =
     workshop &&
     workshop.isActive &&
     seatsLeft > 0 &&
+    upcomingSlots.length > 0 &&
     !isOwnWorkshop;
 
   const book = async (e) => {
@@ -97,25 +88,17 @@ function WorkshopDetail() {
       return;
     }
 
-    let body;
-    if (slotIndex !== '') {
-      const slot = upcomingSlots.find((s) => String(s.index) === String(slotIndex));
-      if (!slot) {
-        toast.error('Pick a valid session');
-        return;
-      }
-      body = { scheduleDate: slot.date, startTime: slot.startTime, endTime: slot.endTime, participants: count };
-    } else {
-      if (!customDate) {
-        toast.error('Pick a workshop date');
-        return;
-      }
-      if (!startTime || !endTime) {
-        toast.error('Start time and end time are required');
-        return;
-      }
-      body = { scheduleDate: customDate, startTime, endTime, participants: count };
+    const slot = upcomingSlots.find((s) => String(s.index) === String(slotIndex));
+    if (!slot) {
+      toast.error('Choose one of the published workshop sessions');
+      return;
     }
+    const body = {
+      scheduleDate: slot.date,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      participants: count,
+    };
 
     setBooking(true);
     try {
@@ -204,11 +187,39 @@ function WorkshopDetail() {
               <p className="text-sm text-ink-soft mt-1">
                 ⏱️ {workshop.duration} {workshop.durationUnit} · 🌐 {workshop.language || 'English'} ·
                 {' '}{workshop.location?.type || 'online'}
-                {workshop.location?.city ? ` · ${workshop.location.city}` : ''}
-                {workshop.location?.state ? `, ${workshop.location.state}` : ''}
               </p>
-              {workshop.location?.address && (
-                <p className="text-sm text-ink-soft mt-1">📍 {workshop.location.address}</p>
+              {workshop.location?.type !== 'online' && (
+                <section className="mt-5 rounded-sm border border-terracotta/20 bg-cream/70 p-4">
+                  <h2 className="font-semibold text-ink">Workshop location</h2>
+                  {workshop.location?.venueName && (
+                    <p className="mt-1 text-sm font-medium text-ink">{workshop.location.venueName}</p>
+                  )}
+                  {formatWorkshopAddress(workshop.location) ? (
+                    <address className="mt-1 text-sm leading-6 text-ink-soft not-italic">
+                      <span className="font-medium text-ink">Address:</span>{' '}
+                      {formatWorkshopAddress(workshop.location)}
+                    </address>
+                  ) : (
+                    <p className="mt-1 text-sm text-ink-soft">The artisan has not added the full venue address yet.</p>
+                  )}
+                  {workshop.location?.phone && (
+                    <p className="mt-1 text-sm text-ink-soft">
+                      <span className="font-medium text-ink">Phone:</span> {workshop.location.phone}
+                    </p>
+                  )}
+                  {workshop.location?.alternativeLocation?.venueName && (
+                    <div className="mt-3 text-sm text-ink-soft">
+                      <p className="font-medium text-ink">Alternative workshop location:</p>
+                      <p className="mt-1 text-ink">{workshop.location.alternativeLocation.venueName}</p>
+                      {workshop.location.alternativeLocation.address && (
+                        <p className="mt-1 leading-6">
+                          <span className="font-medium text-ink">Address:</span>{' '}
+                          {workshop.location.alternativeLocation.address}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </section>
               )}
 
               <p className="text-ink-soft mt-4 whitespace-pre-line">{workshop.description}</p>
@@ -230,6 +241,7 @@ function WorkshopDetail() {
               {upcomingSlots.length > 0 && (
                 <div className="mt-6">
                   <h2 className="font-bold text-ink mb-2">Upcoming Sessions</h2>
+                  <p className="mb-2 text-xs text-ink-faint">Published session hours · India Standard Time (IST)</p>
                   <ul className="space-y-1 text-sm text-terracotta-dark">
                     {upcomingSlots.map((slot) => (
                       <li key={slot.index}>
@@ -238,6 +250,11 @@ function WorkshopDetail() {
                     ))}
                   </ul>
                 </div>
+              )}
+              {upcomingSlots.length === 0 && (
+                <p className="mt-6 rounded-sm bg-parchment p-3 text-sm text-ink-soft">
+                  No upcoming sessions have been published yet. Please check back later.
+                </p>
               )}
             </div>
           </div>
@@ -266,6 +283,9 @@ function WorkshopDetail() {
             {!workshop.isActive && (
               <p className="mt-4 text-sm text-red-600 font-medium">This workshop is not open for booking.</p>
             )}
+            {workshop.isActive && upcomingSlots.length === 0 && (
+              <p className="mt-4 text-sm text-ink-soft">Booking opens when the artisan publishes the next session.</p>
+            )}
 
             {isOwnWorkshop && (
               <div className="mt-4">
@@ -278,58 +298,21 @@ function WorkshopDetail() {
 
             {canBook && (
               <form onSubmit={book} className="mt-4 space-y-3">
-                {upcomingSlots.length > 0 ? (
-                  <label className="block text-sm text-ink-soft">
-                    Session
-                    <select
-                      value={slotIndex}
-                      onChange={(e) => setSlotIndex(e.target.value)}
-                      className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm"
-                    >
-                      {upcomingSlots.map((slot) => (
-                        <option key={slot.index} value={slot.index}>
-                          {formatDate(slot.date)} · {slot.startTime}–{slot.endTime}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : (
-                  <>
-                    <label className="block text-sm text-ink-soft">
-                      Date *
-                      <input
-                        type="date"
-                        required
-                        min={tomorrow}
-                        value={customDate}
-                        onChange={(e) => setCustomDate(e.target.value)}
-                        className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm"
-                      />
-                    </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <label className="block text-sm text-ink-soft">
-                        Start *
-                        <input
-                          type="time"
-                          required
-                          value={startTime}
-                          onChange={(e) => setStartTime(e.target.value)}
-                          className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm"
-                        />
-                      </label>
-                      <label className="block text-sm text-ink-soft">
-                        End *
-                        <input
-                          type="time"
-                          required
-                          value={endTime}
-                          onChange={(e) => setEndTime(e.target.value)}
-                          className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm"
-                        />
-                      </label>
-                    </div>
-                  </>
-                )}
+                <label className="block text-sm text-ink-soft">
+                  Choose a published session *
+                  <select
+                    required
+                    value={slotIndex}
+                    onChange={(e) => setSlotIndex(e.target.value)}
+                    className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm"
+                  >
+                    {upcomingSlots.map((slot) => (
+                      <option key={slot.index} value={slot.index}>
+                        {formatDate(slot.date)} · {slot.startTime}–{slot.endTime} IST
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
                 <label className="block text-sm text-ink-soft">
                   Participants

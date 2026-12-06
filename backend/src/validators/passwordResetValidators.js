@@ -1,10 +1,10 @@
 import { body } from 'express-validator';
 
-// Rules for POST /api/auth/forgot-password — { email }.
-// The endpoint answers with the same generic message for every email, so the
-// validators only shape the request, never reveal whether the account exists.
-// No normalizeEmail(): it would strip dots from Gmail addresses and break the
-// lookup for anyone who registered with "first.last@gmail.com".
+// WHERE USED: POST /api/auth/forgot-password — { email } (auth.js forgotPassword).
+// HOW USED: body chain trims and requires a valid email; the endpoint answers
+// with the same generic message for every address so validation never reveals
+// whether the account exists. No normalizeEmail(): it would strip dots from
+// Gmail addresses and break the lookup for "first.last@gmail.com".
 export const forgotPasswordValidators = [
   body('email')
     .trim()
@@ -12,7 +12,8 @@ export const forgotPasswordValidators = [
     .isEmail().withMessage('Valid email is required')
 ];
 
-// Rules for POST /api/auth/verify-otp — { email, otp }.
+// WHERE USED: POST /api/auth/verify-otp — { email, otp } (auth.js verifyOtp).
+// HOW USED: body chain — valid email plus a 6-digit numeric OTP.
 export const verifyOtpValidators = [
   body('email')
     .trim()
@@ -25,8 +26,10 @@ export const verifyOtpValidators = [
     .isNumeric().withMessage('Verification code must be 6 digits')
 ];
 
-// Rules for POST /api/auth/reset-password — { email, resetToken, newPassword }.
-// Password strength matches register (min 6) so both flows accept the same set.
+// WHERE USED: POST /api/auth/reset-password — { email, resetToken, newPassword }
+// (auth.js resetPassword).
+// HOW USED: body chain — valid email, 32–128 char reset token, newPassword of
+// at least 6 chars so both flows accept the same password set.
 export const resetPasswordValidators = [
   body('email')
     .trim()

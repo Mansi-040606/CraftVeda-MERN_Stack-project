@@ -1,5 +1,13 @@
 import mongoose from 'mongoose';
 
+// WHERE USED: routes/orders.js (create/list/detail/cancel), routes/admin.js
+// (admin order list + status updates), routes/payments.js (capture/webhook
+// status updates), routes/certificates.js (issue cert against an order),
+// controllers/reviewController.js (verify purchased), controllers/artisanController.js
+// (artisan order stats/list), controllers/adminStatsController.js (revenue stats).
+// HOW USED: order schema — embeds items + shippingAddress for order history,
+// stores pricing breakdown, payment/order status enums and tracking fields.
+
 const orderItemSchema = new mongoose.Schema({
   product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
   quantity: { type: Number, required: true, min: 1 },
@@ -48,7 +56,10 @@ const orderSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 }, { timestamps: true });
 
+// HOW USED: speeds the /orders history query (user filter + newest-first sort).
 orderSchema.index({ user: 1, createdAt: -1 });
+
+// HOW USED: speeds admin order lists filtered by orderStatus.
 orderSchema.index({ orderStatus: 1 });
 
 const Order = mongoose.model('Order', orderSchema);

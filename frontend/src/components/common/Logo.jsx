@@ -1,9 +1,17 @@
 import { useId } from 'react';
 
+// WHERE USED: Header, Footer, Auth page and ForgotPassword (LogoMark/Wordmark);
+// BRAND colors are shared by everything in this file.
+// HOW USED: exports the CraftVeda infinity-ribbon mark, the two-tone wordmark,
+// a decorative lotus divider and the brand color palette.
+
 /* CraftVeda brand mark — interlocking infinity ribbon.
    Two closed lobes share a crossing point; the right lobe is painted last so
    it weaves over the left one. Geometry is mirrored in public/favicon.svg;
    keep the two in sync. */
+// WHERE USED: this file only (ribbon bands, Wordmark colors, LotusRule default)
+// — no external importers yet.
+// HOW USED: named brand palette (terracotta/green/gold + light variants).
 export const BRAND = {
   terracotta: '#C1573A',
   green: '#1E4630',
@@ -32,6 +40,9 @@ const RIGHT_BANDS = [
   [4, BRAND.gold],
 ];
 
+// WHERE USED: LogoMark — draws one lobe as concentric colored strokes.
+// HOW USED: paints each band of `bands` along the `d` path, widest first, so
+// narrower strokes carve the strands beneath them.
 function Ribbon({ d, bands }) {
   return (
     <>
@@ -50,6 +61,9 @@ function Ribbon({ d, bands }) {
   );
 }
 
+// WHERE USED: Header and Footer (small), Auth and ForgotPassword (large).
+// HOW USED: the infinity-ribbon SVG mark; `className` sizes it, `decorative`
+// hides the accessible label when paired with adjacent text.
 export function LogoMark({ className = '', decorative = false }) {
   useId();
 
@@ -68,6 +82,9 @@ export function LogoMark({ className = '', decorative = false }) {
   );
 }
 
+// WHERE USED: Header, Footer and the Auth page next to LogoMark.
+// HOW USED: "CraftVeda" text span — green "Craft" + terracotta "Veda";
+// `tone` 'dark' (default) or 'light' swaps in the pale palette for dark backgrounds.
 export function Wordmark({ className = '', tone = 'dark' }) {
   const craft = tone === 'dark' ? BRAND.green : BRAND.lightGreen;
   const veda = tone === 'dark' ? BRAND.terracotta : BRAND.lightTerra;
@@ -80,6 +97,8 @@ export function Wordmark({ className = '', tone = 'dark' }) {
   );
 }
 
+// WHERE USED: no current call sites — exported for reuse as a section divider.
+// HOW USED: hairline rule split by a three-petal lotus SVG in `color`.
 export function LotusRule({ className = '', color = BRAND.gold }) {
   const petal = 'M0-9C3.5-5 3.5-1 0 3C-3.5-1-3.5-5 0-9Z';
 

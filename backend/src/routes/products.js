@@ -17,21 +17,31 @@ import {
   MAX_IMAGES_PER_PRODUCT
 } from '../utils/images.js';
 
+// UI USED IN:
+// Public /products and /product/:id; admin /admin/products;
+// artisan /artisan/products and /artisan/products/:id/edit.
+// HOW USED: protect/adminOnly/artisanOnly gate writes; express-validator + validate
+// check bodies; catchAsync forwards errors; Cloudinary helpers handle images.
+// MAIN QUERY PURPOSE: filter/sort/paginate products, ownership checks, CRUD, image ops.
 const router = express.Router();
 
 const PRODUCT_CATEGORIES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other'];
 
-// Load the Artisan profile of the logged-in user.
+// HOW USED: loads the Artisan profile of the logged-in user for write routes.
 // Returns null for admins, because admins manage products of any artisan.
 const getOwnArtisan = async (req) => {
   if (req.user.role === 'ADMIN') return null;
+
+  // QUERY: main — find artisan profile linked to the logged-in user.
   const artisan = await Artisan.findOne({ user: req.user._id });
   if (!artisan) throw new ApiError(403, 'You need an artisan profile to manage products');
   return artisan;
 };
 
-// Load a product and make sure the current user is allowed to change it.
+// HOW USED: loads a product and ensures the current user may change it (owner or admin).
 const findOwnedProduct = async (req, id) => {
+
+  // QUERY: main — fetch product by id for ownership verification.
   const product = await Product.findById(id);
   if (!product) throw new ApiError(404, 'Product not found');
   if (req.user.role === 'ADMIN') return product;
@@ -43,6 +53,8 @@ const findOwnedProduct = async (req, id) => {
   return product;
 };
 
+// HOW USED: express-validator chain run by `validate` middleware before POST/PUT / handlers.
+// WHERE USED: artisan create/edit form on /artisan/products/:id/edit and admin product forms.
 const productValidators = [
   body('name')
     .notEmpty().withMessage('Name is required').bail()
@@ -72,18 +84,20 @@ const productValidators = [
   body('isCustomizable')
     .optional()
     .isBoolean().withMessage('isCustomizable must be a boolean'),
-  // Admin may set or change the owning artisan; must be a valid id when provided.
-  // (Required-ness is enforced in POST — PUT stays a partial-safe update.)
+  // HOW USED: admin may set/change owning artisan; must be a valid id when provided.
+  // Required-ness is enforced in POST — PUT stays a partial-safe update.
   body('artisan')
     .optional({ values: 'falsy' })
     .isMongoId().withMessage('Artisan must be a valid id')
 ];
 
+// WHERE USED: GET /api/products — /products list page (filters, search, sort, pagination).
+// HOW USED: public, no auth; query-string filters only; lean payload for cards.
 router.get('/', catchAsync(async (req, res) => {
   const { page = 1, limit = 12, category, craftType, minPrice, maxPrice, search, sort = '-createdAt' } = req.query;
-  
+
   const query = { isActive: true };
-  
+
   if (category) query.category = category;
   if (craftType) query.craftType = craftType;
   if (minPrice || maxPrice) {
@@ -95,10 +109,12 @@ router.get('/', catchAsync(async (req, res) => {
     query.$text = { $search: search };
   }
 
+  // QUERY: main — active-product count for /products page numbers and total.
   const total = await Product.countDocuments(query);
-  // Public list = card data only: lean + field selection + 2 images (cards show
-  // images[0]; [1] covers retry). Cuts payload size and lets populate return a
-  // plain object instead of a full hydrated subdocument.
+
+  // QUERY: main — active products with filters, selected fields, artisan name,
+  // sorting and pagination. lean + field selection + 2 images keeps the card
+  // payload small (cards show images[0]; [1] covers retry).
   const products = await Product.find(query)
     .select('name price category craftType stock images artisan')
     .populate('artisan', 'businessName')
@@ -119,6 +135,8 @@ router.get('/', catchAsync(async (req, res) => {
   });
 }));
 
+// WHERE USED: GET /api/products/admin — /admin/products management table.
+// HOW USED: protect + adminOnly; search/isActive query filters; includes inactive listings.
 router.get('/admin', protect, adminOnly, catchAsync(async (req, res) => {
   const { page = 1, limit = 20, search, isActive } = req.query;
 
@@ -129,7 +147,10 @@ router.get('/admin', protect, adminOnly, catchAsync(async (req, res) => {
     query.$or = [{ name: regex }, { category: regex }, { craftType: regex }];
   }
 
+  // QUERY: main — total products for /admin/products pagination, active and inactive.
   const total = await Product.countDocuments(query);
+
+  // QUERY: main — admin product list with artisan details, newest first.
   const products = await Product.find(query)
     .populate('artisan', 'businessName profileImage')
     .sort('-createdAt')
@@ -145,7 +166,8 @@ router.get('/admin', protect, adminOnly, catchAsync(async (req, res) => {
   });
 }));
 
-// The logged-in artisan's own products — includes inactive ones, unlike the public list.
+// WHERE USED: GET /api/products/mine — /artisan/products list (own listings incl. inactive).
+// HOW USED: protect + artisanOnly; artisan profile loaded first, then owner filter.
 router.get('/mine', protect, artisanOnly, catchAsync(async (req, res) => {
   const artisan = await getOwnArtisan(req);
   if (!artisan) throw new ApiError(403, 'You need an artisan profile to manage products');
@@ -159,7 +181,10 @@ router.get('/mine', protect, artisanOnly, catchAsync(async (req, res) => {
     query.$or = [{ name: regex }, { category: regex }, { craftType: regex }];
   }
 
+  // QUERY: main — total products owned by this artisan for /artisan/products pagination.
   const total = await Product.countDocuments(query);
+
+  // QUERY: main — logged-in artisan's own products, including inactive listings.
   const products = await Product.find(query)
     .sort('-createdAt')
     .skip((page - 1) * limit)
@@ -174,13 +199,14 @@ router.get('/mine', protect, artisanOnly, catchAsync(async (req, res) => {
   });
 }));
 
-// One of the logged-in artisan's own products (includes inactive ones).
-// This is what the product edit page loads — ownership is checked here so a
-// non-owner never even sees the document.
+// WHERE USED: GET /api/products/mine/:id — /artisan/products/:id/edit form load.
+// HOW USED: protect + artisanOnly; ownership checked here so a non-owner never
+// sees the document (even inactive ones).
 router.get('/mine/:id', protect, artisanOnly, catchAsync(async (req, res) => {
   const artisan = await getOwnArtisan(req);
   if (!artisan) throw new ApiError(403, 'You need an artisan profile to manage products');
 
+  // QUERY: main — fetch one product then verify it belongs to this artisan.
   const product = await Product.findById(req.params.id);
   if (!product) throw new ApiError(404, 'Product not found');
   if (!product.artisan.equals(artisan._id)) {
@@ -190,48 +216,62 @@ router.get('/mine/:id', protect, artisanOnly, catchAsync(async (req, res) => {
   res.json({ success: true, product });
 }));
 
+// WHERE USED: GET /api/products/:id — /product/:id detail page.
+// HOW USED: public, no auth; 404 when missing.
 router.get('/:id', catchAsync(async (req, res) => {
-  // `user` lets the frontend detect "this is my own product" (artisan ownership).
-  // giTag powers the "Craft heritage" block; the extra artisan fields power
-  // the "Meet the maker" section — both are additive, nothing else changes.
+
+  // QUERY: main — load one product with maker + GI heritage for the detail page.
+  // `user` lets the frontend detect artisan ownership; giTag powers the
+  // "Craft heritage" block; extra artisan fields power "Meet the maker".
   const product = await Product.findById(req.params.id)
     .populate('artisan', 'businessName story profileImage coverImage location user craftTypes isVerified rating reviewCount yearsOfExperience')
     .populate('giTag', 'name type description location history significance technique products');
-  
+
   if (!product) throw new ApiError(404, 'Product not found');
-  
+
   res.json({ success: true, product });
 }));
 
+// WHERE USED: POST /api/products — create form on /artisan/products (and admin /admin/products).
+// HOW USED: protect + artisanOnly + productValidators + validate; artisan forced to owner
+// unless admin supplies an explicit artisan id.
 router.post('/', protect, artisanOnly, productValidators, validate, catchAsync(async (req, res) => {
   const body = { ...req.body };
 
   if (req.user.role === 'ADMIN') {
-    // Admin must point the product at an existing artisan.
+    // HOW USED: admin must point the product at an existing artisan.
     if (!body.artisan) throw new ApiError(400, 'Artisan id is required');
+
+    // QUERY: main — confirm target artisan exists before creating.
     const artisan = await Artisan.findById(body.artisan);
     if (!artisan) throw new ApiError(404, 'Artisan not found');
   } else {
-    // Artisan always owns what they create; ignore any artisan id from the client.
+    // HOW USED: artisan always owns what they create; ignore any client artisan id.
     const artisan = await getOwnArtisan(req);
     body.artisan = artisan._id;
   }
 
+  // QUERY: main — insert the new product document.
   const product = await Product.create(body);
   res.status(201).json({ success: true, product });
 }));
 
+// WHERE USED: PUT /api/products/:id — full edit on /artisan/products/:id/edit.
+// HOW USED: protect + artisanOnly + productValidators + validate; only admin may reassign artisan.
 router.put('/:id', protect, artisanOnly, productValidators, validate, catchAsync(async (req, res) => {
   const product = await findOwnedProduct(req, req.params.id);
 
   const updates = { ...req.body };
-  // Only an admin may move a product to a different artisan.
+  // HOW USED: only an admin may move a product to a different artisan.
   if (req.user.role !== 'ADMIN') delete updates.artisan;
 
+  // QUERY: main — apply full updates with validation and return the new doc.
   const updated = await Product.findByIdAndUpdate(product._id, updates, { new: true, runValidators: true });
   res.json({ success: true, product: updated });
 }));
 
+// WHERE USED: PATCH /api/products/:id — stock/active toggles on /artisan/products and /admin/products.
+// HOW USED: protect + artisanOnly + isActive/stock validators; partial update only.
 router.patch('/:id', protect, artisanOnly, [
   body('isActive').optional().isBoolean().withMessage('isActive must be a boolean'),
   body('stock').optional().isInt({ min: 0 }).withMessage('Stock must be an integer greater than or equal to 0')
@@ -243,17 +283,18 @@ router.patch('/:id', protect, artisanOnly, [
   if (req.body.stock !== undefined) updates.stock = req.body.stock;
   if (Object.keys(updates).length === 0) throw new ApiError(400, 'No valid fields to update');
 
+  // QUERY: main — apply isActive/stock change with validators on.
   const updated = await Product.findByIdAndUpdate(product._id, updates, { new: true, runValidators: true });
   res.json({ success: true, product: updated });
 }));
 
-// Clone a product into a new draft: every detail is copied, the images are
-// NOT (they belong to the original upload) and the copy starts hidden so the
-// artisan can review it before showing it in the shop.
+// WHERE USED: POST /api/products/:id/duplicate — duplicate button on /artisan/products.
+// HOW USED: protect + artisanOnly; copy starts hidden (isActive: false), images not copied.
 router.post('/:id/duplicate', protect, artisanOnly, catchAsync(async (req, res) => {
   const product = await findOwnedProduct(req, req.params.id);
   const source = product.toObject();
 
+  // QUERY: main — insert cloned draft product owned by the same artisan.
   const copy = await Product.create({
     name: `Copy of ${source.name}`,
     description: source.description,
@@ -277,11 +318,9 @@ router.post('/:id/duplicate', protect, artisanOnly, catchAsync(async (req, res) 
   res.status(201).json({ success: true, product: copy });
 }));
 
-// ----- product images (Cloudinary) -----
-// The product is always created first (POST /), then its images are uploaded
-// here — a product document therefore never has to wait on a file upload.
-
-// Append 1-6 images; the array stays plain secure_url strings.
+// WHERE USED: POST /api/products/:id/images — image gallery upload on /artisan/products/:id/edit.
+// HOW USED: protect + artisanOnly + requireCloudinary + handleUpload('images', max);
+// files validated before any Cloudinary write.
 router.post(
   '/:id/images',
   protect,
@@ -304,17 +343,20 @@ router.post(
       );
     }
 
-    // All files are validated before anything reaches Cloudinary, so a bad file
-    // in a multi-file request never leaves half-uploaded assets behind.
+    // HOW USED: all files validated first so a bad file never leaves half-uploaded assets.
+    // QUERY: main — upload image buffers to the Cloudinary product folder.
     const uploaded = await uploadImageBuffers(files, { folder: PRODUCT_FOLDER });
     product.images = [...(product.images || []), ...uploaded.map((item) => item.secure_url)];
+
+    // QUERY: persist the expanded images array on the product document.
     await product.save();
 
     res.status(201).json({ success: true, product });
   })
 );
 
-// Remove one image by URL (body: { url }) and delete it from Cloudinary.
+// WHERE USED: DELETE /api/products/:id/images — remove-image button (body { url }) on edit page.
+// HOW USED: protect + artisanOnly; local removal always succeeds, remote delete is best-effort.
 router.delete('/:id/images', protect, artisanOnly, catchAsync(async (req, res) => {
   const product = await findOwnedProduct(req, req.params.id);
   const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
@@ -324,15 +366,19 @@ router.delete('/:id/images', protect, artisanOnly, catchAsync(async (req, res) =
   if (!images.includes(url)) throw new ApiError(404, 'Image not found on this product');
 
   product.images = images.filter((image) => image !== url);
+
+  // QUERY: main — save product with the removed image URL.
   await product.save();
 
-  // Best-effort remote delete — the local removal must never fail because of it.
+  // HOW USED: best-effort remote delete — local removal never fails because of it.
   await destroyImageByUrl(url);
 
   res.json({ success: true, product });
 }));
 
-// Reorder; the first entry becomes the cover image.
+// WHERE USED: PUT /api/products/:id/images/order — drag-reorder gallery on edit page
+// (first entry becomes the cover image).
+// HOW USED: protect + artisanOnly + array validators; must be same set of current URLs.
 router.put('/:id/images/order', protect, artisanOnly, [
   body('images').isArray({ min: 1 }).withMessage('images must be a non-empty array'),
   body('images.*').isString().withMessage('images must contain only URLs')
@@ -349,16 +395,22 @@ router.put('/:id/images/order', protect, artisanOnly, [
   }
 
   product.images = next;
+
+  // QUERY: main — persist reordered images array.
   await product.save();
 
   res.json({ success: true, product });
 }));
 
+// WHERE USED: DELETE /api/products/:id — delete button on /artisan/products and /admin/products.
+// HOW USED: protect + artisanOnly + ownership check; Cloudinary cleanup never throws.
 router.delete('/:id', protect, artisanOnly, catchAsync(async (req, res) => {
   const product = await findOwnedProduct(req, req.params.id);
+
+  // QUERY: main — permanently remove the product document.
   await Product.findByIdAndDelete(product._id);
 
-  // Cloudinary failures never fail the product delete (never throws).
+  // HOW USED: Cloudinary failures never fail the product delete.
   await destroyImageUrls(product.images || []);
 
   res.json({ success: true, message: 'Product deleted' });

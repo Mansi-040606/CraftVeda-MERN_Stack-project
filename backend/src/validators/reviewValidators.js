@@ -1,6 +1,9 @@
 import { body, param } from 'express-validator';
 
-// Rules for POST /api/reviews — create a product review.
+// WHERE USED: POST /api/reviews — customer creates a product review
+// (protect + validate in reviews.js).
+// HOW USED: body chain — required product id, rating 1–5, comment 5–1000 chars;
+// optional title ≤ 100 chars and image URL strings.
 export const createReviewValidators = [
   body('product')
     .notEmpty().withMessage('Product id is required').bail()
@@ -24,7 +27,8 @@ export const createReviewValidators = [
     .isArray().withMessage('Images must be an array'),
   body('images.*')
     .isString().withMessage('Images must contain only string urls'),
-  // The owning artisan and the workshop are decided by the server, never the client.
+  // HOW USED: reject client-supplied ownership fields — artisan is derived
+  // server-side from the product, and workshop reviews are not supported.
   body('artisan')
     .optional()
     .custom(() => false).withMessage('Artisan is set by the server and cannot be sent'),
@@ -33,19 +37,24 @@ export const createReviewValidators = [
     .custom(() => false).withMessage('Workshop reviews are not supported')
 ];
 
-// Rules for routes that carry a :productId parameter.
+// WHERE USED: GET /api/reviews/product/:productId and
+// GET /api/reviews/product/:productId/can-review.
+// HOW USED: param chain — :productId must be a valid MongoId.
 export const productIdParamValidators = [
   param('productId')
     .isMongoId().withMessage('Product id must be a valid id')
 ];
 
-// Rules for routes that carry an :artisanId parameter.
+// WHERE USED: GET /api/reviews/artisan/:artisanId (reviews.js listArtisanReviews).
+// HOW USED: param chain — :artisanId must be a valid MongoId.
 export const artisanIdParamValidators = [
   param('artisanId')
     .isMongoId().withMessage('Artisan id must be a valid id')
 ];
 
-// Rules for PATCH /api/reviews/:id — admin approve / hide.
+// WHERE USED: PATCH /api/reviews/:id — admin approves or hides a review
+// (protect + adminOnly + validate in reviews.js).
+// HOW USED: body chain — required isApproved boolean coerced with toBoolean().
 export const moderateReviewValidators = [
   body('isApproved')
     .notEmpty().withMessage('isApproved is required').bail()
