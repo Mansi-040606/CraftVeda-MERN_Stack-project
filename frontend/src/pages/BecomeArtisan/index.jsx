@@ -2,12 +2,18 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { artisanApplicationService } from '../../services/artisanApplicationService';
+import './BecomeArtisan.css';
 
-// WHERE USED: /become-artisan — protected CUSTOMER route in App.jsx.
-// HOW USED: checks for an existing application via
-// artisanApplicationService.getMyApplication() (shows status card if found),
-// otherwise submits the application form with submitApplication() and returns
-// to /customer/dashboard; reads useAuth for the current user.
+const fieldClass = 'artisan-field';
+const labelClass = 'artisan-field-label';
+
+const benefits = [
+  { icon: '◇', title: 'Showcase your craft', detail: 'Tell your story to people who value handmade.' },
+  { icon: '↗', title: 'Meet genuine buyers', detail: 'Find a wider audience for your work.' },
+  { icon: '✳', title: 'Grow your skills', detail: 'Discover workshops and learn together.' },
+  { icon: '♡', title: 'Keep heritage alive', detail: 'Help traditional crafts thrive for generations.' }
+];
+
 const BecomeArtisan = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -28,39 +34,35 @@ const BecomeArtisan = () => {
     portfolio: ''
   });
 
-  // HOW USED: on mount — fetch any prior application so the page can show the
-  // status card instead of a fresh form.
   useEffect(() => {
-    checkExistingApplication();
+    let active = true;
+
+    artisanApplicationService.getMyApplication()
+      .then((response) => {
+        if (active && response.data.success) {
+          setExistingApplication(response.data.application);
+        }
+      })
+      .catch((err) => {
+        if (active && err.response?.status !== 404) {
+          console.error('Error checking application:', err);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // WHERE USED: called once on mount.
-  // HOW USED: loads the user's application if one exists (404 is ignored as
-  // "no application yet") and finishes the loading state.
-  const checkExistingApplication = async () => {
-    try {
-      // QUERY: main — the logged-in customer's artisan application, if any.
-      const response = await artisanApplicationService.getMyApplication();
-      if (response.data.success) {
-        setExistingApplication(response.data.application);
-      }
-    } catch (err) {
-      if (err.response?.status !== 404) {
-        console.error('Error checking application:', err);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // HOW USED: keeps application form fields in sync with their inputs.
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  // WHERE USED: "Submit Application" form submit.
-  // HOW USED: normalises comma-separated lists and location fields, posts the
-  // application, then navigates back to /customer/dashboard on success.
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -80,7 +82,6 @@ const BecomeArtisan = () => {
         }
       };
 
-      // QUERY: main — create the customer's artisan application for admin review.
       const response = await artisanApplicationService.submitApplication(data);
       if (response.data.success) {
         navigate('/customer/dashboard');
@@ -94,189 +95,216 @@ const BecomeArtisan = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-ink text-lg">Loading...</div>
+      <div className="artisan-page-loading" role="status">
+        <span className="artisan-loading-mark" aria-hidden="true">✳</span>
+        <span>Preparing your application…</span>
       </div>
     );
   }
 
   if (existingApplication) {
     return (
-      <div className="min-h-screen bg-cream py-12 px-4">
-        <div className="max-w-2xl mx-auto">
-          <div className="bg-white rounded-sm border border-ink/10 p-8">
-            <div className="text-center mb-6">
-              <span className="text-5xl">🏺</span>
-              <h1 className="text-2xl font-bold text-ink mt-4">Artisan Application</h1>
-            </div>
-
-            <div className="bg-cream rounded-sm p-6 mb-6">
-              <h3 className="font-semibold text-ink mb-2">Your Application Status</h3>
-              <p className="text-lg">
-                Status: <span className={`font-bold ${
-                  existingApplication.status === 'PENDING' ? 'text-yellow-600' :
-                  existingApplication.status === 'APPROVED' ? 'text-green-600' :
-                  'text-red-600'
-                }`}>{existingApplication.status}</span>
-              </p>
-              {existingApplication.adminNotes && (
-                <p className="mt-2 text-ink-soft">Notes: {existingApplication.adminNotes}</p>
-              )}
-            </div>
-
-            <button
-              onClick={() => navigate('/customer/dashboard')}
-              className="w-full bg-terracotta text-white py-3 rounded-sm hover:bg-terracotta-dark transition font-semibold"
-            >
-              Back to Dashboard
-            </button>
+      <section className="artisan-application-page">
+        <div className="artisan-status-card">
+          <div className="artisan-pottery-mark" aria-hidden="true">♧</div>
+          <p className="artisan-eyebrow">CraftVeda artisan community</p>
+          <h1>Your craft journey is underway</h1>
+          <p className="artisan-status-intro">Thank you for sharing your craft with us, {user?.name || 'artisan'}.</p>
+          <div className="artisan-status-panel">
+            <h2>Your application status</h2>
+            <p className="artisan-status-value">
+              <span className={`artisan-status-dot artisan-status-${existingApplication.status?.toLowerCase()}`} />
+              {existingApplication.status}
+            </p>
+            {existingApplication.adminNotes && (
+              <p className="artisan-status-notes">Notes: {existingApplication.adminNotes}</p>
+            )}
           </div>
+          <button
+            onClick={() => navigate('/customer/dashboard')}
+            className="artisan-submit-button"
+          >
+            Back to Dashboard <span aria-hidden="true">→</span>
+          </button>
         </div>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="min-h-screen bg-cream py-12 px-4">
-      <div className="max-w-2xl mx-auto">
-        <div className="bg-white rounded-sm border border-ink/10 p-8">
-          <div className="text-center mb-8">
-            <span className="text-5xl">🏺</span>
-            <h1 className="text-2xl font-bold text-ink mt-4">Become an Artisan</h1>
-            <p className="text-terracotta-dark mt-2">Share your craft with the world</p>
+    <section className="artisan-application-page">
+      <div className="artisan-application-layout">
+        <aside className="artisan-story-panel">
+          <img
+            src="/images/artisan-application-pottery.png"
+            alt="An artisan hand-painting a decorative pottery cup"
+            className="artisan-story-image"
+          />
+          <div className="artisan-story-shade" />
+          <div className="artisan-story-content">
+            <span className="artisan-story-kicker"><span aria-hidden="true">✳</span> MADE WITH MEANING</span>
+            <div>
+              <p className="artisan-story-quote">“Every handmade piece carries a little piece of home.”</p>
+              <span className="artisan-story-caption">Your hands hold a heritage worth sharing.</span>
+            </div>
+            <div className="artisan-story-signoff">
+              <span className="artisan-story-seal" aria-hidden="true">CV</span>
+              <span>Rooted in tradition<br /><strong>Made for the world</strong></span>
+            </div>
           </div>
+        </aside>
+
+        <div className="artisan-form-card">
+          <header className="artisan-form-heading">
+            <span className="artisan-pottery-mark" aria-hidden="true">♧</span>
+            <p className="artisan-eyebrow">Your next chapter starts here</p>
+            <h1>Become an Artisan</h1>
+            <p>Share your craft with the world</p>
+            <span className="artisan-heading-flourish" aria-hidden="true">✣</span>
+          </header>
 
           {error && (
-            <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-sm mb-6">
-              {error}
+            <div className="artisan-form-error" role="alert">
+              <span aria-hidden="true">!</span>{error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div>
-              <label className="text-sm text-ink-soft font-medium">Business Name *</label>
-              <input
-                type="text"
-                name="businessName"
-                value={formData.businessName}
-                onChange={handleChange}
-                required
-                className="w-full border border-ink/15 rounded-sm px-4 py-2 mt-1"
-                placeholder="Your craft business name"
-              />
+          <form onSubmit={handleSubmit} className="artisan-application-form">
+            <div className="artisan-fields-grid">
+              <div className="artisan-form-field">
+                <label htmlFor="businessName" className={labelClass}>Business Name <span>*</span></label>
+                <input
+                  id="businessName"
+                  type="text"
+                  name="businessName"
+                  value={formData.businessName}
+                  onChange={handleChange}
+                  required
+                  className={fieldClass}
+                  placeholder="Your craft business name"
+                />
+              </div>
+
+              <div className="artisan-form-field">
+                <label htmlFor="yearsOfExperience" className={labelClass}>Years of Experience <span>*</span></label>
+                <input
+                  id="yearsOfExperience"
+                  type="number"
+                  name="yearsOfExperience"
+                  value={formData.yearsOfExperience}
+                  onChange={handleChange}
+                  required
+                  min="0"
+                  className={fieldClass}
+                  placeholder="How many years have you been crafting?"
+                />
+              </div>
+
+              <div className="artisan-form-field">
+                <label htmlFor="craftTypes" className={labelClass}>Craft Types <span>*</span> <span className="artisan-label-hint">(comma-separated)</span></label>
+                <input
+                  id="craftTypes"
+                  type="text"
+                  name="craftTypes"
+                  value={formData.craftTypes}
+                  onChange={handleChange}
+                  required
+                  className={fieldClass}
+                  placeholder="e.g., Pottery, Handloom, Woodwork"
+                />
+              </div>
+
+              <div className="artisan-form-field">
+                <label htmlFor="skills" className={labelClass}>Skills <span className="artisan-label-hint">(comma-separated)</span></label>
+                <input
+                  id="skills"
+                  type="text"
+                  name="skills"
+                  value={formData.skills}
+                  onChange={handleChange}
+                  className={fieldClass}
+                  placeholder="e.g., Wheel throwing, Natural dyes"
+                />
+              </div>
+
+              <div className="artisan-form-field artisan-form-field-wide">
+                <label htmlFor="description" className={labelClass}>Description <span>*</span></label>
+                <textarea
+                  id="description"
+                  name="description"
+                  value={formData.description}
+                  onChange={handleChange}
+                  required
+                  rows={3}
+                  className={fieldClass}
+                  placeholder="Tell us about your craft and business"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="text-sm text-ink-soft font-medium">Description *</label>
-              <textarea
-                name="description"
-                value={formData.description}
-                onChange={handleChange}
-                required
-                rows={4}
-                className="w-full border border-ink/15 rounded-sm px-4 py-2 mt-1"
-                placeholder="Tell us about your craft and business"
-              />
-            </div>
-
-            <div>
-              <label className="text-sm text-ink-soft font-medium">Craft Types * (comma-separated)</label>
-              <input
-                type="text"
-                name="craftTypes"
-                value={formData.craftTypes}
-                onChange={handleChange}
-                required
-                className="w-full border border-ink/15 rounded-sm px-4 py-2 mt-1"
-                placeholder="e.g., Pottery, Handloom, Woodwork"
-              />
-            </div>
-
-            <div>
-              <label className="text-sm text-ink-soft font-medium">Skills (comma-separated)</label>
-              <input
-                type="text"
-                name="skills"
-                value={formData.skills}
-                onChange={handleChange}
-                className="w-full border border-ink/15 rounded-sm px-4 py-2 mt-1"
-                placeholder="e.g., Wheel throwing, Natural dyes"
-              />
-            </div>
-
-            <div>
-              <label className="text-sm text-ink-soft font-medium">Years of Experience *</label>
-              <input
-                type="number"
-                name="yearsOfExperience"
-                value={formData.yearsOfExperience}
-                onChange={handleChange}
-                required
-                min="0"
-                className="w-full border border-ink/15 rounded-sm px-4 py-2 mt-1"
-                placeholder="How many years have you been crafting?"
-              />
-            </div>
-
-            <div className="border-t border-ink/10 pt-6">
-              <h3 className="font-semibold text-ink mb-4">Location</h3>
-              
-              <div className="space-y-4">
-                <div>
-                  <label className="text-sm text-ink-soft font-medium">Address</label>
+            <fieldset className="artisan-location-fields">
+              <legend>Your location <span>Where your craft comes to life</span></legend>
+              <div className="artisan-fields-grid">
+                <div className="artisan-form-field artisan-form-field-wide">
+                  <label htmlFor="address" className={labelClass}>Address</label>
                   <input
+                    id="address"
                     type="text"
                     name="address"
                     value={formData.address}
                     onChange={handleChange}
-                    className="w-full border border-ink/15 rounded-sm px-4 py-2 mt-1"
+                    className={fieldClass}
+                    placeholder="Street, village or neighbourhood"
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-sm text-ink-soft font-medium">City</label>
-                    <input
-                      type="text"
-                      name="city"
-                      value={formData.city}
-                      onChange={handleChange}
-                      className="w-full border border-ink/15 rounded-sm px-4 py-2 mt-1"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-sm text-ink-soft font-medium">State</label>
-                    <input
-                      type="text"
-                      name="state"
-                      value={formData.state}
-                      onChange={handleChange}
-                      className="w-full border border-ink/15 rounded-sm px-4 py-2 mt-1"
-                    />
-                  </div>
+                <div className="artisan-form-field">
+                  <label htmlFor="city" className={labelClass}>City</label>
+                  <input
+                    id="city"
+                    type="text"
+                    name="city"
+                    value={formData.city}
+                    onChange={handleChange}
+                    className={fieldClass}
+                  />
+                </div>
+                <div className="artisan-form-field">
+                  <label htmlFor="state" className={labelClass}>State</label>
+                  <input
+                    id="state"
+                    type="text"
+                    name="state"
+                    value={formData.state}
+                    onChange={handleChange}
+                    className={fieldClass}
+                  />
                 </div>
 
-                <div>
-                  <label className="text-sm text-ink-soft font-medium">Pincode</label>
+                <div className="artisan-form-field artisan-form-field-wide">
+                  <label htmlFor="pincode" className={labelClass}>Pincode</label>
                   <input
+                    id="pincode"
                     type="text"
                     name="pincode"
                     value={formData.pincode}
                     onChange={handleChange}
-                    className="w-full border border-ink/15 rounded-sm px-4 py-2 mt-1"
+                    className={fieldClass}
+                    placeholder="Postal code"
                   />
                 </div>
               </div>
-            </div>
+            </fieldset>
 
-            <div>
-              <label className="text-sm text-ink-soft font-medium">Portfolio URL</label>
+            <div className="artisan-form-field">
+              <label htmlFor="portfolio" className={labelClass}>Portfolio URL</label>
               <input
+                id="portfolio"
                 type="url"
                 name="portfolio"
                 value={formData.portfolio}
                 onChange={handleChange}
-                className="w-full border border-ink/15 rounded-sm px-4 py-2 mt-1"
+                className={fieldClass}
                 placeholder="Link to your website or social media"
               />
             </div>
@@ -284,14 +312,36 @@ const BecomeArtisan = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full bg-terracotta text-white py-3 rounded-sm hover:bg-terracotta-dark transition font-semibold disabled:opacity-50"
+              className="artisan-submit-button"
             >
-              {submitting ? 'Submitting...' : 'Submit Application'}
+              {submitting ? 'Submitting…' : 'Submit Application'}
+              {!submitting && <span aria-hidden="true">→</span>}
             </button>
+            <p className="artisan-form-footnote"><span aria-hidden="true">✧</span> Your story will be reviewed by our artisan team.</p>
           </form>
         </div>
+
+        <aside className="artisan-benefits-card">
+          <p className="artisan-eyebrow">A community that cares</p>
+          <h2>Why join<br />CraftVeda?</h2>
+          <div className="artisan-benefits-list">
+            {benefits.map((benefit) => (
+              <div className="artisan-benefit" key={benefit.title}>
+                <span className="artisan-benefit-icon" aria-hidden="true">{benefit.icon}</span>
+                <span>
+                  <strong>{benefit.title}</strong>
+                  <small>{benefit.detail}</small>
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="artisan-benefits-note">
+            <span aria-hidden="true">“</span>
+            <p>Tradition in your hands. Possibility at your fingertips.</p>
+          </div>
+        </aside>
       </div>
-    </div>
+    </section>
   );
 };
 
