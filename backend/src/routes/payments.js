@@ -1,6 +1,6 @@
 import express from 'express';
+import { isIP } from 'node:net';
 import mongoose from 'mongoose';
-import Razorpay from 'razorpay';
 import { body } from 'express-validator';
 import Donation from '../models/Donation.js';
 import Order from '../models/Order.js';
@@ -10,69 +10,40 @@ import validate from '../middleware/validate.js';
 import catchAsync from '../utils/catchAsync.js';
 import ApiError from '../utils/ApiError.js';
 import {
-  amountInPaise,
-  isCapturedPayment,
-  isValidPaymentSignature,
-  parsePaymentReceipt,
+  assertCashfreeConfigured,
+  cashfreeAmount,
+  cashfreeRequest,
+  CashfreeRequestError,
+  isCashfreeWebhookSignatureValid,
+  nextCashfreeOrderId,
+  parseCashfreeOrderId,
   PAYMENT_CURRENCY
-} from '../utils/razorpayPayment.js';
+} from '../utils/cashfreePayment.js';
 
-// UI USED IN:
-// /checkout (pay for order), /donate (pay for donation), /workshop/:id book flow
-// (pay for booking), plus their success handlers calling /verify.
-// HOW USED: protect = logged-in payer only; express-validator + validate on bodies;
-// Razorpay SDK for gateway orders/payments; catchAsync for errors.
-// MAIN QUERY PURPOSE: load owned Order/Donation/WorkshopBooking, persist payment ids,
-// mark records paid exactly once.
 const router = express.Router();
-
-// HOW USED: maps referenceType → model, owner field and amount getter so the
-// same handlers serve orders, donations and workshop bookings.
+const PHONE_PATTERN = /^\d{10}$/;
+const onlineMethods = new Set(['razorpay', 'card', 'upi', 'netbanking', 'wallet']);
 const references = {
   order: { Model: Order, owner: 'user', amount: (record) => record.total },
   donation: { Model: Donation, owner: 'donor', amount: (record) => record.amount },
   workshop: { Model: WorkshopBooking, owner: 'user', amount: (record) => record.amount }
 };
-const onlineMethods = new Set(['razorpay', 'card', 'upi', 'netbanking', 'wallet']);
 
-// HOW USED: express-validator chain for POST /create-order body validation.
-const createOrderValidators = [
+const referenceValidators = [
   body('referenceType').isIn(Object.keys(references)).withMessage('Unsupported payment type'),
-  body('referenceId').isMongoId().withMessage('A valid payment reference is required')
+  body('referenceId').isMongoId().withMessage('A valid payment reference is required'),
+  body('phone')
+    .optional()
+    .matches(PHONE_PATTERN)
+    .withMessage('Enter a valid 10-digit phone number')
 ];
 
-// HOW USED: express-validator chain for POST /verify (Razorpay callback fields).
-const verifyValidators = [
-  body('razorpay_order_id').isString().notEmpty().withMessage('Razorpay order ID is required'),
-  body('razorpay_payment_id').isString().notEmpty().withMessage('Razorpay payment ID is required'),
-  body('razorpay_signature').isString().notEmpty().withMessage('Razorpay signature is required')
-];
-
-// HOW USED: builds a Razorpay client; 503 when env keys are missing.
-function getRazorpay() {
-  if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
-    throw new ApiError(503, 'Razorpay is not configured. Add your test or live keys to the backend environment.');
-  }
-
-  return new Razorpay({
-    key_id: process.env.RAZORPAY_KEY_ID,
-    key_secret: process.env.RAZORPAY_KEY_SECRET
-  });
+function isPaid(type, record) {
+  return type === 'donation'
+    ? record.paymentStatus === 'completed'
+    : record.paymentStatus === 'paid';
 }
 
-// HOW USED: normalizes paid-state across record types (donation uses 'completed').
-function getPaymentStatus(type, record) {
-  if (type === 'donation') return record.paymentStatus === 'completed';
-  return record.paymentStatus === 'paid';
-}
-
-// HOW USED: shapes the JSON response key per type (order/donation/booking).
-function getPaymentResponse(type, record, alreadyPaid = false) {
-  const responseKey = type === 'order' ? 'order' : type === 'donation' ? 'donation' : 'booking';
-  return { success: true, alreadyPaid, [responseKey]: record };
-}
-
-// HOW USED: business rules blocking payment on cancelled/refunded/COD records.
 function assertRecordCanBePaid(type, record) {
   if (type === 'order') {
     if (record.orderStatus === 'cancelled') throw new ApiError(400, 'Cancelled orders cannot be paid');
@@ -92,11 +63,8 @@ function assertRecordCanBePaid(type, record) {
   }
 }
 
-// HOW USED: loads the referenced record and enforces it belongs to the caller.
 async function findOwnedRecord(type, id, userId) {
   const { Model, owner } = references[type];
-
-  // QUERY: main — fetch Order/Donation/WorkshopBooking by id for ownership check.
   const record = await Model.findById(id);
   if (!record || record[owner].toString() !== userId.toString()) {
     throw new ApiError(404, 'Payment record not found');
@@ -104,177 +72,349 @@ async function findOwnedRecord(type, id, userId) {
   return record;
 }
 
-// HOW USED: expected Razorpay order params (amount in paise, receipt `type_id`).
-function getExpectedPayment(type, record, razorpayOrderId) {
-  return {
-    orderId: razorpayOrderId,
-    amount: amountInPaise(references[type].amount(record)),
-    currency: PAYMENT_CURRENCY,
-    receipt: `${type}_${record._id}`
-  };
+async function getPhoneNumber(user, requestedPhone) {
+  const phone = (requestedPhone || user.phone || '').trim();
+  if (!PHONE_PATTERN.test(phone)) {
+    throw new ApiError(400, 'A valid 10-digit phone number is required for online payment');
+  }
+  if (!user.phone) {
+    user.phone = phone;
+    await user.save();
+  }
+  return phone;
 }
 
-// HOW USED: ensures the gateway order matches our stored expectation (anti-tamper).
-function assertProviderOrder(providerOrder, expected) {
+function getReturnUrl(type, record) {
+  const clientUrl = (process.env.CLIENT_URL || 'http://localhost:3000').split(',')[0].trim();
+  let base;
+  try {
+    base = new URL(clientUrl).origin;
+  } catch {
+    throw new ApiError(503, 'Online payments are not configured');
+  }
+  if (type === 'donation') {
+    return `${base}/donate?cashfree_order_id={order_id}&reference_id=${record._id}`;
+  }
+  if (type === 'workshop') {
+    return `${base}/my-bookings?cashfree_order_id={order_id}&reference_id=${record._id}`;
+  }
+  return `${base}/order/${record._id}?cashfree_order_id={order_id}`;
+}
+
+function getNotifyUrl() {
+  const configuredUrl = process.env.CASHFREE_WEBHOOK_URL;
+  if (!configuredUrl) return undefined;
+
+  let url;
+  try {
+    url = new URL(configuredUrl);
+  } catch {
+    throw new ApiError(503, 'Online payments are not configured');
+  }
+  const hostname = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if (
-    providerOrder.id !== expected.orderId ||
-    providerOrder.receipt !== expected.receipt ||
-    providerOrder.amount !== expected.amount ||
-    providerOrder.currency !== expected.currency
+    url.protocol !== 'https:' ||
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.test') ||
+    isIP(hostname)
   ) {
-    throw new ApiError(400, 'Razorpay order does not match this payment');
+    throw new ApiError(503, 'Online payments are not configured');
+  }
+  return url.toString();
+}
+
+function amountMatches(actual, expected) {
+  return Number.isFinite(Number(actual)) && Number(actual).toFixed(2) === expected.toFixed(2);
+}
+
+function assertProviderOrder(providerOrder, orderId, expectedAmount) {
+  if (
+    providerOrder.order_id !== orderId ||
+    providerOrder.order_currency !== PAYMENT_CURRENCY ||
+    !amountMatches(providerOrder.order_amount, expectedAmount)
+  ) {
+    throw new ApiError(502, 'Online payment service is temporarily unavailable. Please try again.');
   }
 }
 
-// HOW USED: idempotent paid-marking; rejects double payment with a different id.
-async function markRecordPaid(type, record, payment) {
+async function getProviderPayments(orderId) {
+  const payments = await cashfreeRequest(
+    'GET',
+    `/orders/${encodeURIComponent(orderId)}/payments`,
+    { operation: 'get payments' }
+  );
+  if (!Array.isArray(payments)) {
+    throw new ApiError(502, 'Online payment service is temporarily unavailable. Please try again.');
+  }
+  return payments;
+}
+
+function getLatestPayment(payments) {
+  return [...payments].sort((a, b) =>
+    new Date(b.payment_time || 0).getTime() - new Date(a.payment_time || 0).getTime()
+  )[0];
+}
+
+function findSuccessfulPayment(payments, orderId, expectedAmount) {
+  return payments.find((payment) =>
+    payment.payment_status === 'SUCCESS' &&
+    payment.order_id === orderId &&
+    payment.order_currency === PAYMENT_CURRENCY &&
+    payment.payment_currency === PAYMENT_CURRENCY &&
+    amountMatches(payment.order_amount, expectedAmount) &&
+    amountMatches(payment.payment_amount, expectedAmount) &&
+    typeof payment.cf_payment_id === 'string' &&
+    payment.cf_payment_id.length > 0
+  );
+}
+
+async function markRecordPaid(type, record, orderId, paymentId) {
   assertRecordCanBePaid(type, record);
-  if (getPaymentStatus(type, record)) {
-    if (record.paymentId === payment.id) return record;
+  if (isPaid(type, record)) {
+    if (record.cashfreePaymentId === paymentId) return record;
     throw new ApiError(409, 'This payment record has already been paid');
   }
 
-  record.paymentId = payment.id;
-  record.razorpayOrderId = payment.order_id;
+  record.paymentId = paymentId;
+  record.cashfreeOrderId = orderId;
+  record.cashfreePaymentId = paymentId;
   record.paymentStatus = type === 'donation' ? 'completed' : 'paid';
   if (type === 'order' && record.orderStatus === 'pending') record.orderStatus = 'confirmed';
-
-  // QUERY: main — persist paymentId/razorpayOrderId/status on the record.
   await record.save();
   return record;
 }
 
-// HOW USED: if the gateway already reports a captured payment, reconcile our
-// record to paid instead of failing the client retry.
-async function reconcileExistingOrder(gateway, type, record, expected, providerOrder) {
-  if (providerOrder.status !== 'paid' && Number(providerOrder.amount_paid || 0) === 0) return null;
-
-  // HOW USED: gateway API call (not a DB query) listing payments on the order.
-  const payments = await gateway.orders.fetchPayments(expected.orderId);
-  const payment = payments.items?.find((candidate) =>
-    isCapturedPayment(candidate, {
-      paymentId: candidate.id,
-      orderId: expected.orderId,
-      amount: expected.amount,
-      currency: expected.currency
-    })
-  );
-  if (!payment) {
-    throw new ApiError(409, 'Razorpay reports a payment attempt, but no matching captured payment was found');
-  }
-
-  await markRecordPaid(type, record, payment);
-  return getPaymentResponse(type, record, true);
+function paymentResponse(type, record, alreadyPaid = false) {
+  const responseKey = type === 'order' ? 'order' : type === 'donation' ? 'donation' : 'booking';
+  return { success: true, alreadyPaid, [responseKey]: record };
 }
 
-// WHERE USED: POST /api/payments/create-order — /checkout, /donate and workshop
-// booking pages starting an online payment.
-// HOW USED: protect + createOrderValidators + validate; loads owned record,
-// reuses existing gateway order or creates a new one, returns key + order id.
-router.post('/create-order', protect, createOrderValidators, validate, catchAsync(async (req, res) => {
-  const { referenceType, referenceId } = req.body;
-  if (!mongoose.isValidObjectId(referenceId)) throw new ApiError(400, 'Invalid payment reference');
+async function reconcilePaidOrder(type, record, orderId, expectedAmount, providerOrder, payments) {
+  const payment = findSuccessfulPayment(payments, orderId, expectedAmount);
+  if (providerOrder.order_status !== 'PAID' || !payment) {
+    if (providerOrder.order_status === 'PAID') {
+      throw new ApiError(502, 'Online payment service is temporarily unavailable. Please try again.');
+    }
+    return null;
+  }
+  await markRecordPaid(type, record, orderId, payment.cf_payment_id);
+  return paymentResponse(type, record, true);
+}
 
-  // QUERY: main — load the payer-owned Order/Donation/WorkshopBooking to pay.
+async function createProviderOrder(type, record, orderId, amount, phone, user, reserveAttempt) {
+  record.cashfreeOrderId = orderId;
+  if (reserveAttempt) record.cashfreeAttemptCount = Number(record.cashfreeAttemptCount || 0) + 1;
+  await record.save();
+
+  const notifyUrl = getNotifyUrl();
+  const orderBody = {
+    order_id: orderId,
+    order_amount: amount,
+    order_currency: PAYMENT_CURRENCY,
+    customer_details: {
+      customer_id: user._id.toString(),
+      customer_name: user.name || 'CraftVeda Customer',
+      customer_email: user.email,
+      customer_phone: phone
+    },
+    order_meta: {
+      return_url: getReturnUrl(type, record),
+      ...(notifyUrl ? { notify_url: notifyUrl } : {})
+    },
+    order_note: `CraftVeda ${type} ${record._id}`
+  };
+  const providerOrder = await cashfreeRequest('POST', '/orders', {
+    body: orderBody,
+    operation: 'create order'
+  });
+  assertProviderOrder(providerOrder, orderId, amount);
+  if (
+    providerOrder.order_status !== 'ACTIVE' ||
+    typeof providerOrder.payment_session_id !== 'string' ||
+    !providerOrder.payment_session_id
+  ) {
+    throw new ApiError(502, 'Online payment service is temporarily unavailable. Please try again.');
+  }
+  return {
+    paymentSessionId: providerOrder.payment_session_id,
+    orderId
+  };
+}
+
+router.post('/create-order', protect, referenceValidators, validate, catchAsync(async (req, res) => {
+  const { referenceType, referenceId, phone: requestedPhone } = req.body;
+  if (!mongoose.isValidObjectId(referenceId)) throw new ApiError(400, 'Invalid payment reference');
   const record = await findOwnedRecord(referenceType, referenceId, req.user._id);
   assertRecordCanBePaid(referenceType, record);
-  if (getPaymentStatus(referenceType, record)) {
-    return res.json(getPaymentResponse(referenceType, record, true));
+  if (isPaid(referenceType, record)) {
+    return res.json({ alreadyPaid: true });
   }
 
-  const expected = getExpectedPayment(referenceType, record, record.razorpayOrderId);
-  const gateway = getRazorpay();
-  let razorpayOrder;
+  assertCashfreeConfigured();
+  const phone = await getPhoneNumber(req.user, requestedPhone);
+  const amount = cashfreeAmount(references[referenceType].amount(record));
+  let currentOrderId = record.cashfreeOrderId;
+  let existingProviderOrder = null;
+  let reuseReservedOrderId = false;
 
-  if (record.razorpayOrderId) {
-    // HOW USED: reuse path — fetch prior gateway order and verify it matches.
-    razorpayOrder = await gateway.orders.fetch(record.razorpayOrderId);
-    assertProviderOrder(razorpayOrder, expected);
-
-    const reconciled = await reconcileExistingOrder(gateway, referenceType, record, expected, razorpayOrder);
-    if (reconciled) return res.json(reconciled);
-    if (!['created', 'attempted'].includes(razorpayOrder.status)) {
-      throw new ApiError(409, 'This Razorpay order is no longer available for payment');
+  if (currentOrderId) {
+    try {
+      existingProviderOrder = await cashfreeRequest(
+        'GET',
+        `/orders/${encodeURIComponent(currentOrderId)}`,
+        { operation: 'get order before retry' }
+      );
+      assertProviderOrder(existingProviderOrder, currentOrderId, amount);
+    } catch (error) {
+      if (!(error instanceof CashfreeRequestError) || error.providerStatus !== 404) throw error;
+      reuseReservedOrderId = true;
     }
-  } else {
-    // HOW USED: create path — new gateway order for this record's amount.
-    razorpayOrder = await gateway.orders.create({
-      amount: expected.amount,
-      currency: expected.currency,
-      receipt: expected.receipt
-    });
-    assertProviderOrder(razorpayOrder, { ...expected, orderId: razorpayOrder.id });
-    record.razorpayOrderId = razorpayOrder.id;
 
-    // QUERY: main — store the new razorpayOrderId on the record for later verify.
-    await record.save();
-    expected.orderId = razorpayOrder.id;
+    if (existingProviderOrder?.order_status === 'PAID') {
+      const payments = await getProviderPayments(currentOrderId);
+      const reconciled = await reconcilePaidOrder(
+        referenceType,
+        record,
+        currentOrderId,
+        amount,
+        existingProviderOrder,
+        payments
+      );
+      if (reconciled) return res.json({ alreadyPaid: true });
+      throw new ApiError(502, 'Online payment service is temporarily unavailable. Please try again.');
+    } else if (existingProviderOrder?.order_status === 'ACTIVE') {
+      const payments = await getProviderPayments(currentOrderId);
+      const reconciled = await reconcilePaidOrder(
+        referenceType,
+        record,
+        currentOrderId,
+        amount,
+        existingProviderOrder,
+        payments
+      );
+      if (reconciled) return res.json({ alreadyPaid: true });
+
+      const latestPayment = getLatestPayment(payments);
+      if (
+        !latestPayment ||
+        !['FAILED', 'USER_DROPPED', 'CANCELLED', 'VOID'].includes(latestPayment.payment_status)
+      ) {
+        if (
+          typeof existingProviderOrder.payment_session_id !== 'string' ||
+          !existingProviderOrder.payment_session_id
+        ) {
+          throw new ApiError(502, 'Online payment service is temporarily unavailable. Please try again.');
+        }
+        return res.json({
+          paymentSessionId: existingProviderOrder.payment_session_id,
+          orderId: currentOrderId
+        });
+      }
+    }
   }
 
-  res.json({
-    success: true,
-    key: process.env.RAZORPAY_KEY_ID,
-    razorpayOrderId: razorpayOrder.id,
-    amount: expected.amount,
-    currency: expected.currency
-  });
+  const orderId = reuseReservedOrderId
+    ? currentOrderId
+    : nextCashfreeOrderId(record);
+  const result = await createProviderOrder(
+    referenceType,
+    record,
+    orderId,
+    amount,
+    phone,
+    req.user,
+    !reuseReservedOrderId
+  );
+  res.json(result);
 }));
 
-// WHERE USED: POST /api/payments/verify — Razorpay checkout success callback
-// from /checkout, /donate and workshop booking pages.
-// HOW USED: protect + verifyValidators + validate; signature check first,
-// then gateway fetch/capture, then mark record paid.
-router.post('/verify', protect, verifyValidators, validate, catchAsync(async (req, res) => {
-  const { razorpay_order_id: razorpayOrderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body;
-  const secret = process.env.RAZORPAY_KEY_SECRET;
-  if (!process.env.RAZORPAY_KEY_ID || !secret) {
-    throw new ApiError(503, 'Razorpay is not configured. Add your test or live keys to the backend environment.');
+router.post('/verify', protect, referenceValidators, validate, catchAsync(async (req, res) => {
+  const { referenceType, referenceId } = req.body;
+  if (!mongoose.isValidObjectId(referenceId)) throw new ApiError(400, 'Invalid payment reference');
+  const record = await findOwnedRecord(referenceType, referenceId, req.user._id);
+  if (isPaid(referenceType, record)) {
+    return res.json(paymentResponse(referenceType, record, true));
   }
-  if (!isValidPaymentSignature(razorpayOrderId, paymentId, signature, secret)) {
-    throw new ApiError(400, 'Invalid Razorpay payment signature');
-  }
+  assertRecordCanBePaid(referenceType, record);
+  if (!record.cashfreeOrderId) throw new ApiError(409, 'Payment has not been started for this order');
 
-  const gateway = getRazorpay();
-
-  // HOW USED: gateway API call (not a DB query) — receipt encodes type + record id.
-  const providerOrder = await gateway.orders.fetch(razorpayOrderId);
-  const receipt = parsePaymentReceipt(providerOrder.receipt);
-  if (!receipt) throw new ApiError(400, 'Razorpay order has an invalid payment receipt');
-
-  // QUERY: main — load owned record named in the receipt for final validation.
-  const record = await findOwnedRecord(receipt.referenceType, receipt.referenceId, req.user._id);
-  assertRecordCanBePaid(receipt.referenceType, record);
-  const expected = getExpectedPayment(receipt.referenceType, record, razorpayOrderId);
-  assertProviderOrder(providerOrder, expected);
-  if (record.razorpayOrderId && record.razorpayOrderId !== razorpayOrderId) {
-    throw new ApiError(400, 'Razorpay order does not match this payment record');
+  const orderId = record.cashfreeOrderId;
+  const expectedAmount = cashfreeAmount(references[referenceType].amount(record));
+  const providerOrder = await cashfreeRequest(
+    'GET',
+    `/orders/${encodeURIComponent(orderId)}`,
+    { operation: 'verify order' }
+  );
+  assertProviderOrder(providerOrder, orderId, expectedAmount);
+  const payments = await getProviderPayments(orderId);
+  const payment = findSuccessfulPayment(payments, orderId, expectedAmount);
+  if (providerOrder.order_status !== 'PAID' || !payment) {
+    throw new ApiError(409, 'Payment is not confirmed yet. You can retry payment.');
   }
 
-  // HOW USED: gateway API calls (not DB queries) — fetch, capture if authorized, re-fetch.
-  let payment = await gateway.payments.fetch(paymentId);
+  await markRecordPaid(referenceType, record, orderId, payment.cf_payment_id);
+  res.json(paymentResponse(referenceType, record));
+}));
+
+router.post('/webhook', catchAsync(async (req, res) => {
+  const signature = req.get('x-webhook-signature');
+  const timestamp = req.get('x-webhook-timestamp');
+  const secretKey = process.env.CASHFREE_SECRET_KEY;
+  if (!secretKey) throw new ApiError(503, 'Online payments are not configured');
+  if (!Buffer.isBuffer(req.body)) throw new ApiError(400, 'Invalid webhook request');
+
+  if (!isCashfreeWebhookSignatureValid(signature, timestamp, req.body, secretKey)) {
+    throw new ApiError(400, 'Invalid webhook signature');
+  }
+
+  let event;
+  try {
+    event = JSON.parse(req.body.toString('utf8'));
+  } catch {
+    throw new ApiError(400, 'Invalid webhook request');
+  }
+
+  const orderId = event?.data?.order?.order_id;
+  const payment = event?.data?.payment;
+  if (typeof orderId !== 'string' || !payment || typeof payment.payment_status !== 'string') {
+    throw new ApiError(400, 'Invalid webhook request');
+  }
+  if (event.type !== 'PAYMENT_SUCCESS_WEBHOOK' || payment.payment_status !== 'SUCCESS') {
+    return res.json({ received: true });
+  }
+
+  const parsedOrderId = parseCashfreeOrderId(orderId);
+  if (!parsedOrderId) throw new ApiError(404, 'Payment record not found');
+  let type;
+  let record;
+  for (const [referenceType, { Model }] of Object.entries(references)) {
+    const candidate = await Model.findById(parsedOrderId.referenceId);
+    if (candidate && Number(candidate.cashfreeAttemptCount || 0) >= parsedOrderId.attempt) {
+      record = candidate;
+      type = referenceType;
+      break;
+    }
+  }
+  if (!record) throw new ApiError(404, 'Payment record not found');
+
+  const expectedAmount = cashfreeAmount(references[type].amount(record));
   if (
-    payment.id !== paymentId ||
-    payment.order_id !== razorpayOrderId ||
-    payment.amount !== expected.amount ||
-    payment.currency !== expected.currency
+    event.data.order.order_currency !== PAYMENT_CURRENCY ||
+    payment.payment_currency !== PAYMENT_CURRENCY ||
+    payment.order_id !== orderId ||
+    !amountMatches(event.data.order.order_amount, expectedAmount) ||
+    !amountMatches(payment.order_amount, expectedAmount) ||
+    !amountMatches(payment.payment_amount, expectedAmount) ||
+    typeof payment.cf_payment_id !== 'string' ||
+    !payment.cf_payment_id
   ) {
-    throw new ApiError(400, 'Razorpay payment details do not match this order');
-  }
-  if (payment.status === 'authorized') {
-    await gateway.payments.capture(paymentId, expected.amount, expected.currency);
-    payment = await gateway.payments.fetch(paymentId);
-  }
-  if (!isCapturedPayment(payment, {
-    paymentId,
-    orderId: razorpayOrderId,
-    amount: expected.amount,
-    currency: expected.currency
-  })) {
-    throw new ApiError(400, 'Razorpay payment has not been captured');
+    throw new ApiError(400, 'Webhook payment does not match this order');
   }
 
-  await markRecordPaid(receipt.referenceType, record, payment);
-  res.json(getPaymentResponse(receipt.referenceType, record));
+  await markRecordPaid(type, record, orderId, payment.cf_payment_id);
+  res.json({ received: true });
 }));
 
 export default router;

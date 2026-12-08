@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 // WHERE USED: routes/donations.js (create/list/aggregate donor history),
-// routes/admin.js (revenue stats), routes/payments.js (Razorpay capture/
+// routes/admin.js (revenue stats), routes/payments.js (Cashfree verification/
 // webhook updates paymentStatus).
 // HOW USED: donation schema — donor, amount, optional campaign/craftType,
 // payment ids/status, anonymity flag.
@@ -13,7 +13,9 @@ const donationSchema = new mongoose.Schema({
   craftType: { type: String },
   message: { type: String, maxlength: 500 },
   paymentId: String,
-  razorpayOrderId: String,
+  cashfreeOrderId: String,
+  cashfreePaymentId: String,
+  cashfreeAttemptCount: { type: Number, default: 0 },
   paymentStatus: { 
     type: String, 
     enum: ['pending', 'completed', 'failed', 'refunded'],

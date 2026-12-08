@@ -40,6 +40,7 @@ app.use(cors({
   },
   credentials: true
 }));
+app.use('/api/payments/webhook', express.raw({ type: 'application/json', limit: '100kb' }));
 app.use(express.json());
 app.use(morgan('dev'));
 

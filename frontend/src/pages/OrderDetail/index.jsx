@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { orderService, runRazorpayPayment } from '../../services/orderService';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { orderService, runCashfreePayment } from '../../services/orderService';
 import { certificateService } from '../../services/certificateService';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
@@ -13,11 +13,11 @@ const ORDER_STATUS_FLOW = ['pending', 'confirmed', 'processing', 'shipped', 'del
 
 const PAYMENT_METHOD_LABELS = {
   cod: 'Cash on Delivery',
-  razorpay: 'Razorpay',
-  card: 'Card (Razorpay)',
-  upi: 'UPI (Razorpay)',
-  netbanking: 'Net Banking (Razorpay)',
-  wallet: 'Wallet (Razorpay)',
+  razorpay: 'Cashfree',
+  card: 'Card',
+  upi: 'UPI',
+  netbanking: 'Net Banking',
+  wallet: 'Wallet',
 };
 
 const formatDate = (value) =>
@@ -30,11 +30,12 @@ const formatDate = (value) =>
 // WHERE USED: /order/:id — protected route (CUSTOMER/ARTISAN) in App.jsx.
 // HOW USED: loads one order via orderService.getById, shows the status
 // timeline, items/totals, shipping and payment cards; supports cancelling
-// (orderService.cancel), retrying Razorpay payment (runRazorpayPayment) and
+// (orderService.cancel), retrying Cashfree payment (runCashfreePayment) and
 // generating authenticity certificates (certificateService) for delivered
 // orders. Uses CartContext (reload/clearCart) and AuthContext (user).
 function OrderDetail() {
   const { id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { reload, clearCart } = useCart();
   const { user } = useAuth();
   const [order, setOrder] = useState(null);
@@ -51,7 +52,28 @@ function OrderDetail() {
     try {
       // QUERY: main — single order with populated items/product/artisan.
       const res = await orderService.getById(id);
-      const loadedOrder = res.data.order;
+      let loadedOrder = res.data.order;
+      const returnedOrderId = searchParams.get('cashfree_order_id');
+      if (returnedOrderId && returnedOrderId === loadedOrder.cashfreeOrderId && loadedOrder.paymentStatus !== 'paid') {
+        try {
+          const verification = await orderService.verifyPayment({
+            referenceType: 'order',
+            referenceId: loadedOrder._id
+          });
+          if (verification.data.success) {
+            toast.success('Payment successful — order confirmed');
+            const refreshed = await orderService.getById(id);
+            loadedOrder = refreshed.data.order;
+          }
+        } catch (verifyError) {
+          toast.error(errMsg(verifyError, 'Payment is not confirmed yet. You can retry payment.'));
+        }
+      }
+      if (returnedOrderId) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('cashfree_order_id');
+        setSearchParams(nextParams, { replace: true });
+      }
       setOrder(loadedOrder);
       setError(null);
       if (loadedOrder?.orderStatus === 'delivered') {
@@ -70,7 +92,7 @@ function OrderDetail() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, searchParams, setSearchParams]);
 
   useEffect(() => {
     load();
@@ -111,13 +133,13 @@ function OrderDetail() {
 
   // WHERE USED: "Retry Payment" button in the payment card for pending,
   // non-COD orders.
-  // HOW USED: reopens Razorpay for this order, clears the cart on success,
+  // HOW USED: reopens Cashfree for this order, clears the cart on success,
   // refreshes the cart context and reloads the order.
   const handleRetryPayment = async () => {
     setPaying(true);
     try {
-      // QUERY: main — create/verify a Razorpay payment for this order.
-      await runRazorpayPayment({
+      // QUERY: main — create/verify a Cashfree payment for this order.
+      await runCashfreePayment({
         referenceType: 'order',
         referenceId: order._id,
         description: `Order #${String(order._id).slice(-6).toUpperCase()}`,

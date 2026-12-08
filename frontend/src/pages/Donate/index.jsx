@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Loading, ErrorState, EmptyState } from '../../components/admin/AdminShell';
 import { toast, errMsg } from '../../components/Toast';
 import { donationService } from '../../services/donationService';
-import { runRazorpayPayment } from '../../services/orderService';
+import { orderService, runCashfreePayment } from '../../services/orderService';
 import { useAuth } from '../../context/AuthContext';
 import { CATEGORIES } from '../../constants/categories';
 import { inr } from '../../utils/format';
@@ -12,7 +12,7 @@ import { inr } from '../../utils/format';
 // customer dashboard "Crafts supported" card).
 // HOW USED: loads public impact totals via donationService.getAll(); the form
 // records a gift with donationService.create() and, when "Pay online" is
-// selected, runs Razorpay through runRazorpayPayment() from orderService;
+// selected, runs Cashfree through runCashfreePayment() from orderService;
 // requires AuthContext sign-in and shows a receipt card after giving.
 
 const PRESETS = [100, 250, 500, 1000, 2500];
@@ -22,6 +22,7 @@ const formatDate = (value) =>
 
 function Donate() {
   const { isAuthenticated, user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [impact, setImpact] = useState({ loading: true, error: null, totalAmount: null, total: 0, donations: [] });
 
@@ -58,6 +59,46 @@ function Donate() {
     loadImpact();
   }, [loadImpact]);
 
+  useEffect(() => {
+    const returnedOrderId = searchParams.get('cashfree_order_id');
+    const referenceId = searchParams.get('reference_id');
+    if (!returnedOrderId || !referenceId) return undefined;
+
+    let active = true;
+    const verifyReturnedPayment = async () => {
+      try {
+        const response = await orderService.verifyPayment({
+          referenceType: 'donation',
+          referenceId
+        });
+        if (!active) return;
+        const donation = response.data.donation;
+        setReceipt({
+          amount: donation.amount,
+          craftType: donation.craftType || null,
+          id: donation._id,
+          status: donation.paymentStatus
+        });
+        toast.success('Thank you — your donation payment was completed!');
+        loadImpact();
+      } catch (err) {
+        if (active) toast.error(errMsg(err, 'Payment is not confirmed yet.'));
+      } finally {
+        if (active) {
+          const nextParams = new URLSearchParams(searchParams);
+          nextParams.delete('cashfree_order_id');
+          nextParams.delete('reference_id');
+          setSearchParams(nextParams, { replace: true });
+        }
+      }
+    };
+
+    verifyReturnedPayment();
+    return () => {
+      active = false;
+    };
+  }, [loadImpact, searchParams, setSearchParams]);
+
   // HOW USED: preset amount buttons and the custom amount input both go through
   // here, clearing any amount error.
   const chooseAmount = (value) => {
@@ -67,7 +108,7 @@ function Donate() {
 
   // WHERE USED: donation form submit ("Donate & Pay" / "Record Pledge").
   // HOW USED: validates amount + sign-in, creates the donation, optionally runs
-  // the Razorpay payment (falling back to a pending pledge), shows the receipt
+  // the Cashfree payment (falling back to a pending pledge), shows the receipt
   // and refreshes the impact totals.
   const submit = async (e) => {
     e.preventDefault();
@@ -96,8 +137,8 @@ function Donate() {
 
       if (payOnline && created?._id) {
         try {
-          // QUERY: main — open Razorpay and verify payment against the donation.
-          const verified = await runRazorpayPayment({
+          // QUERY: main — open Cashfree and verify payment against the donation.
+          const verified = await runCashfreePayment({
             referenceType: 'donation',
             referenceId: created._id,
             description: 'CraftVeda Heritage Preservation Donation',
@@ -107,7 +148,7 @@ function Donate() {
           toast.success('Thank you — your donation payment was completed!');
         } catch (payErr) {
           const raw = errMsg(payErr, 'Payment could not be completed');
-          if (/razorpay is not configured/i.test(raw)) {
+          if (/online payments are not configured/i.test(raw)) {
             toast.error('Online payments are not configured on this server; your pledge was saved as pending.');
           } else {
             toast.error(`${raw} Your pledge was saved as pending.`);
@@ -370,7 +411,7 @@ function Donate() {
                         <span className="font-semibold text-ink">Pay online</span>
                         <span className={`h-4 w-4 rounded-full border-4 ${payOnline ? 'border-terracotta bg-white' : 'border-ink/20'}`} aria-hidden="true" />
                       </span>
-                      <span className="mt-1 block text-xs leading-5 text-ink-faint">Continue securely with Razorpay</span>
+                      <span className="mt-1 block text-xs leading-5 text-ink-faint">Continue securely with Cashfree</span>
                     </button>
                     <button
                       type="button"
@@ -404,7 +445,7 @@ function Donate() {
                   </button>
                   <p className="mt-3 text-center text-xs leading-5 text-ink-faint">
                     {payOnline
-                      ? 'You’ll continue to Razorpay to complete your contribution.'
+                      ? 'You’ll continue to Cashfree to complete your contribution.'
                       : 'Your pledge will be saved to your CraftVeda account.'}
                   </p>
                 </div>

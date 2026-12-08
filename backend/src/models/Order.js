@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 // WHERE USED: routes/orders.js (create/list/detail/cancel), routes/admin.js
-// (admin order list + status updates), routes/payments.js (capture/webhook
+// (admin order list + status updates), routes/payments.js (Cashfree verification/webhook
 // status updates), routes/certificates.js (issue cert against an order),
 // controllers/reviewController.js (verify purchased), controllers/artisanController.js
 // (artisan order stats/list), controllers/adminStatsController.js (revenue stats).
@@ -43,7 +43,9 @@ const orderSchema = new mongoose.Schema({
     default: 'pending'
   },
   paymentId: String,
-  razorpayOrderId: String,
+  cashfreeOrderId: String,
+  cashfreePaymentId: String,
+  cashfreeAttemptCount: { type: Number, default: 0 },
   orderStatus: { 
     type: String, 
     enum: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'],

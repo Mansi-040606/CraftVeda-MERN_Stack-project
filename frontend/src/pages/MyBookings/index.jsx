@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Loading, ErrorState, EmptyState } from '../../components/admin/AdminShell';
 import { toast, errMsg } from '../../components/Toast';
 import { workshopService } from '../../services/workshopService';
-import { runRazorpayPayment } from '../../services/orderService';
+import { orderService, runCashfreePayment } from '../../services/orderService';
 import { useAuth } from '../../context/AuthContext';
 import ProductImage from '../../components/product/ProductImage';
 import { inr } from '../../utils/format';
@@ -23,9 +23,10 @@ const STATUS_STYLES = {
 // HOW USED: lists the logged-in user's workshop bookings via
 // workshopService.getMyBookings(); each row can cancel the booking
 // (workshopService.cancelBooking) or pay online through
-// runRazorpayPayment (orderService), then reloads the list.
+// runCashfreePayment (orderService), then reloads the list.
 function MyBookings() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -54,6 +55,35 @@ function MyBookings() {
     load();
   }, [load]);
 
+  useEffect(() => {
+    const returnedOrderId = searchParams.get('cashfree_order_id');
+    const referenceId = searchParams.get('reference_id');
+    if (!returnedOrderId || !referenceId) return undefined;
+
+    let active = true;
+    const verifyReturnedPayment = async () => {
+      try {
+        await orderService.verifyPayment({ referenceType: 'workshop', referenceId });
+        if (active) toast.success('Workshop payment completed!');
+      } catch (err) {
+        if (active) toast.error(errMsg(err, 'Payment is not confirmed yet. You can retry.'));
+      } finally {
+        if (active) {
+          const nextParams = new URLSearchParams(searchParams);
+          nextParams.delete('cashfree_order_id');
+          nextParams.delete('reference_id');
+          setSearchParams(nextParams, { replace: true });
+          load();
+        }
+      }
+    };
+
+    verifyReturnedPayment();
+    return () => {
+      active = false;
+    };
+  }, [load, searchParams, setSearchParams]);
+
   // WHERE USED: "Cancel" button on unpaid, not-yet-started booking rows.
   // HOW USED: confirms with window.confirm, cancels the booking then reloads.
   const cancel = async (booking) => {
@@ -72,13 +102,13 @@ function MyBookings() {
   };
 
   // WHERE USED: "Pay Online" button on unpaid booking rows with an amount.
-  // HOW USED: opens the Razorpay checkout for this workshop booking, then
+  // HOW USED: opens Cashfree checkout for this workshop booking, then
   // reloads the list to reflect the paid status.
   const payBooking = async (booking) => {
     setPayingId(booking._id);
     try {
-      // QUERY: main — create/verify a Razorpay payment for this workshop booking.
-      await runRazorpayPayment({
+      // QUERY: main — create/verify a Cashfree payment for this workshop booking.
+      await runCashfreePayment({
         referenceType: 'workshop',
         referenceId: booking._id,
         description: booking.workshop?.title || 'Workshop Booking',

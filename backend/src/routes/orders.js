@@ -17,6 +17,7 @@ const router = express.Router();
 
 // HOW USED: allowed payment method values for POST /api/orders body validation.
 const PAYMENT_METHODS = ['cod', 'razorpay', 'card', 'upi', 'netbanking', 'wallet'];
+const PHONE_PATTERN = /^\d{10}$/;
 
 // HOW USED: express-validator chain run by `validate` middleware before POST / handler.
 // WHERE USED: /checkout submit form posts items + shippingAddress + paymentMethod.
@@ -37,6 +38,13 @@ const createOrderValidators = [
   body('shippingAddress.city').notEmpty().withMessage('City is required'),
   body('shippingAddress.state').notEmpty().withMessage('State is required'),
   body('shippingAddress.pincode').notEmpty().withMessage('Pincode is required'),
+  body('phone')
+    .optional()
+    .matches(PHONE_PATTERN).withMessage('Phone number must be 10 digits'),
+  body('phone')
+    .if((_, { req }) => req.body.paymentMethod !== 'cod')
+    .notEmpty().withMessage('Phone number is required for online payment').bail()
+    .matches(PHONE_PATTERN).withMessage('Phone number must be 10 digits'),
   body('paymentMethod')
     .notEmpty().withMessage('Payment method is required').bail()
     .isIn(PAYMENT_METHODS).withMessage(`Payment method must be one of: ${PAYMENT_METHODS.join(', ')}`)
@@ -88,7 +96,11 @@ router.get('/:id', protect, catchAsync(async (req, res) => {
 // WHERE USED: POST /api/orders — /checkout place-order submit.
 // HOW USED: protect + createOrderValidators + validate, then create order.
 router.post('/', protect, createOrderValidators, validate, catchAsync(async (req, res) => {
-  const { items, shippingAddress, paymentMethod, notes } = req.body;
+  const { items, shippingAddress, paymentMethod, notes, phone } = req.body;
+  if (phone && !req.user.phone) {
+    req.user.phone = phone;
+    await req.user.save();
+  }
 
   const productIds = [...new Set(items.map((i) => i.product))];
 

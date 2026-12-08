@@ -2,27 +2,26 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
-import { orderService, loadRazorpay } from '../../services/orderService';
+import { orderService, runCashfreePayment } from '../../services/orderService';
 import { toast, errMsg } from '../../components/Toast';
 import { inr } from '../../utils/format';
 
 // WHERE USED: /checkout — protected CUSTOMER/ARTISAN route in App.jsx (from
 // Cart's "Proceed to Checkout").
-// HOW USED: reads CartContext cart + AuthContext user for prefill; address
-// validation, order creation via orderService.create(), COD or Razorpay flow
-// (orderService.createPayment/verifyPayment + loadRazorpay), then clearCart()
-// and redirect to /order/:id.
+// HOW USED: reads CartContext cart + AuthContext user for prefill; address and
+// phone validation, order creation via orderService.create(), COD or Cashfree
+// checkout, then clearCart() and redirect to /order/:id.
 
 const PAYMENT_OPTIONS = [
   { value: 'cod', label: 'Cash on Delivery', hint: 'Pay when your order arrives', online: false },
-  { value: 'razorpay', label: 'Pay Online', hint: 'Choose an available method in secure Razorpay Checkout', online: true },
+  { value: 'razorpay', label: 'Pay Online', hint: 'Choose a payment method in secure Cashfree Checkout', online: true },
 ];
 
 // HOW USED: maps backend order/payment failures to shopper-friendly messages
-// (e.g. Razorpay not configured).
+// (e.g. Cashfree not configured).
 const friendlyError = (err, fallback) => {
   const raw = errMsg(err, fallback);
-  if (/razorpay is not configured/i.test(raw)) {
+  if (/online payments are not configured/i.test(raw)) {
     return 'Online payments are not set up on this server yet. Please choose Cash on Delivery or try again later.';
   }
   return raw;
@@ -36,6 +35,7 @@ function Checkout() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
+    phone: '',
     street: '',
     city: '',
     state: '',
@@ -51,9 +51,9 @@ function Checkout() {
   // HOW USED: prefill shipping fields from the saved profile address once the
   // user loads; never overwrites what the shopper already typed.
   useEffect(() => {
-    const address = user?.address;
-    if (!address) return;
+    const address = user?.address || {};
     setForm((prev) => ({
+      phone: prev.phone || user?.phone || '',
       street: prev.street || address.street || '',
       city: prev.city || address.city || '',
       state: prev.state || address.state || '',
@@ -83,6 +83,11 @@ function Checkout() {
   // error messages for renderField.
   const validate = () => {
     const next = {};
+    if (isOnline && !/^\d{10}$/.test(form.phone.trim())) {
+      next.phone = 'Enter a valid 10-digit phone number';
+    } else if (form.phone.trim() && !/^\d{10}$/.test(form.phone.trim())) {
+      next.phone = 'Enter a valid 10-digit phone number';
+    }
     if (!form.street.trim()) next.street = 'Street address is required';
     if (!form.city.trim()) next.city = 'City is required';
     if (!form.state.trim()) next.state = 'State is required';
@@ -92,87 +97,9 @@ function Checkout() {
     return Object.keys(next).length === 0;
   };
 
-  // Creates the Razorpay order on the backend, opens the checkout and verifies the signature.
-  // WHERE USED: handlePlaceOrder when paymentMethod is online (razorpay).
-  // HOW USED: gets a Razorpay order from the backend, opens the modal, verifies
-  // the signature on success, and rejects on dismiss/failure (order stays unpaid
-  // so the shopper can retry).
-  const payWithRazorpay = async (id) => {
-    // QUERY: main — create a Razorpay payment for the existing order (skips if already paid).
-    const payRes = await orderService.createPayment({
-      referenceType: 'order',
-      referenceId: id,
-    });
-    if (payRes.data.alreadyPaid) return;
-    const { key, razorpayOrderId, amount, currency } = payRes.data;
-
-    const Razorpay = await loadRazorpay();
-
-    await new Promise((resolve, reject) => {
-      let settled = false;
-      let failureMessage = null;
-
-      // Only settles when the modal is actually closed, so a retry inside the
-      // Razorpay window can still reach `handler` and be verified.
-      const settleFailure = () => {
-        if (settled) return;
-        settled = true;
-        reject(
-          new Error(
-            failureMessage || 'Payment was cancelled. Your order is saved — you can retry below.'
-          )
-        );
-      };
-
-      const checkout = new Razorpay({
-        key, // comes from the backend response — never hardcoded
-        amount,
-        currency,
-        order_id: razorpayOrderId,
-        name: 'CraftVeda',
-        description: `Order #${String(id).slice(-6).toUpperCase()}`,
-        prefill: {
-          name: user?.name || '',
-          email: user?.email || '',
-          contact: user?.phone || '',
-        },
-        theme: { color: '#b45309' },
-        handler: async (response) => {
-          if (settled) return;
-          settled = true;
-          try {
-            // QUERY: main — verify the Razorpay signature server-side after payment.
-            await orderService.verifyPayment({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            });
-            resolve();
-          } catch (err) {
-            reject(
-              new Error(
-                errMsg(err, 'Payment could not be verified. Please contact support if you were charged.')
-              )
-            );
-          }
-        },
-        modal: {
-          ondismiss: settleFailure,
-        },
-      });
-
-      // Remember the reason but keep the promise pending: Razorpay keeps its
-      // failure screen open and lets the shopper retry in the same window.
-      checkout.on('payment.failed', (resp) => {
-        failureMessage = resp.error?.description || 'Payment failed. Please try again.';
-      });
-      checkout.open();
-    });
-  };
-
   // WHERE USED: "Place Order" / "Retry Payment" button in the summary card.
   // HOW USED: validates the address, creates the order once (then reuses the
-  // saved orderId for retries), runs the Razorpay flow for online payment,
+  // saved orderId for retries), runs Cashfree for online payment,
   // clears the cart and navigates to /order/:id on success.
   const handlePlaceOrder = async () => {
     if (submitting) return;
@@ -199,6 +126,7 @@ function Checkout() {
             pincode: form.pincode.trim(),
             country: form.country.trim() || 'India',
           },
+          ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
           paymentMethod,
         });
         createdId = res.data.order._id;
@@ -206,7 +134,12 @@ function Checkout() {
       }
 
       if (isOnline) {
-        await payWithRazorpay(createdId);
+        await runCashfreePayment({
+          referenceType: 'order',
+          referenceId: createdId,
+          user,
+          phone: form.phone.trim(),
+        });
       }
 
       // Success: empty the server cart, refresh the cart context and show the order.
@@ -225,7 +158,7 @@ function Checkout() {
     }
   };
 
-  // HOW USED: renders one labelled address input with its validation error;
+  // HOW USED: renders one labelled checkout input with its validation error;
   // fields lock while an unpaid order exists or a submit is in flight.
   const renderField = (name, label, placeholder) => (
     <div>
@@ -327,6 +260,9 @@ function Checkout() {
               <h2 className="font-bold text-ink mb-4">Shipping Address</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
+                  {renderField('phone', '10-digit Mobile Number', '9876543210')}
+                </div>
+                <div className="md:col-span-2">
                   {renderField('street', 'Street Address', 'House No., Street, Area')}
                 </div>
                 {renderField('city', 'City', 'City')}
@@ -369,7 +305,7 @@ function Checkout() {
                     </span>
                     {option.online && (
                       <span className="text-xs bg-parchment text-terracotta-dark px-2 py-1 rounded">
-                        Razorpay
+                        Cashfree
                       </span>
                     )}
                   </label>

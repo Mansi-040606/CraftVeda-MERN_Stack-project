@@ -3,7 +3,7 @@
 **A heritage-craft marketplace connecting Indian artisans with buyers.**
 Customers discover GI-tagged handicrafts, shop directly from verified artisans, book workshops and donate to craft preservation; artisans manage products, orders and workshops; admins moderate the whole platform — with a data-rich dashboard.
 
-MERN stack · role-based JWT auth · Razorpay-ready payments (COD works with zero configuration) · authenticity certificates with QR verification.
+MERN stack · role-based JWT auth · Cashfree sandbox checkout (COD works with zero configuration) · authenticity certificates with QR verification.
 
 ---
 
@@ -11,10 +11,10 @@ MERN stack · role-based JWT auth · Razorpay-ready payments (COD works with zer
 
 ### Customer
 - Browse/search products with filters (category, craft type, price, sort, pagination) and full product detail pages (artisan story, GI tag, reviews)
-- Cart and wishlist (server-side persisted), checkout with address validation
+- Cart and wishlist (server-side persisted), checkout with address and 10-digit phone validation
 - Sign in with **email + password or Google** (Google-created accounts get a random unusable password and can set a real one later via Forgot password)
 - **Forgot password with email OTP** — 6-digit code by email, 10-minute validity, 60-second resend cooldown, 5 codes/hour cap, single-use reset token
-- Payment: **Cash on Delivery** (no keys needed) or available online methods through Razorpay Checkout
+- Payment: **Cash on Delivery** (no keys needed) or Cashfree hosted Checkout with server-side verification
 - Order history, payment retry for unpaid orders, and cancellation of eligible unpaid orders
 - Reviews & ratings for purchased (delivered) products only — verified-purchase badge, "helpful" votes
 - Book workshop seats (capacity + one-booking-per-user enforced), pay online, view/cancel eligible bookings
@@ -46,10 +46,10 @@ MERN stack · role-based JWT auth · Razorpay-ready payments (COD works with zer
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19 · React Router v7 · Vite 8 · Tailwind CSS v4 · Axios · Chart.js / react-chartjs-2 · @react-oauth/google · Oxlint |
-| Backend | Node.js (ESM) · Express 4 · Mongoose 8 · jsonwebtoken · bcryptjs · express-validator · helmet · morgan · express-rate-limit · qrcode · razorpay · google-auth-library · nodemailer |
+| Frontend | React 19 · React Router v7 · Vite 8 · Tailwind CSS v4 · Axios · Chart.js / react-chartjs-2 · @react-oauth/google · @cashfreepayments/cashfree-js · Oxlint |
+| Backend | Node.js (ESM) · Express 4 · Mongoose 8 · jsonwebtoken · bcryptjs · express-validator · helmet · morgan · express-rate-limit · qrcode · native `fetch` + `node:crypto` for Cashfree REST · google-auth-library · nodemailer |
 | Database | MongoDB (local, `mongodb://localhost:27017/…`) |
-| Tooling | Vite dev proxy (`/api` → `:5000`), idempotent seed script, 7 E2E scripts |
+| Tooling | Vite dev proxy (`/api` → `:5000`), idempotent seed script, 9 E2E scripts + focused unit tests |
 
 ---
 
@@ -97,7 +97,7 @@ CraftVeda/
 - **Node.js** 18+ (tested on Node 24) and npm
 - **MongoDB** Community running locally on port `27017` (default install)
 - Two terminals (backend + frontend), ports **5000** and **3000** free
-- *(Optional)* Razorpay **test** keys — only if you want to demo online payments
+- *(Optional)* Cashfree **sandbox** App ID and Secret Key — only if you want to demo online payments
 - *(Optional)* **Cloudinary** credentials — only if you want real image hosting
   (without them every image upload returns a clear `503 Image upload is not configured`)
 - *(Optional)* a **Google OAuth Client ID** — only if you want the "Continue with Google"
@@ -170,8 +170,10 @@ Seeded certificates for the `/verify` page: **`CV-SEED-0001`**, **`CV-SEED-0002`
 | `JWT_SECRET` | yes | placeholder in example | Signs tokens — **change it** for anything non-local |
 | `NODE_ENV` | no | `development` | `production` enables real rate limits + hides stack traces |
 | `CLIENT_URL` | yes | `http://localhost:3000` | CORS allow-list (comma-separated for several origins) |
-| `RAZORPAY_KEY_ID` | **no** | *(empty)* | Razorpay test key id |
-| `RAZORPAY_KEY_SECRET` | **no** | *(empty)* | Razorpay test key secret |
+| `CASHFREE_APP_ID` | **no** | *(empty)* | Cashfree sandbox App ID |
+| `CASHFREE_SECRET_KEY` | **no** | *(empty)* | Cashfree sandbox Secret Key (server-side only) |
+| `CASHFREE_ENV` | **no** | `sandbox` | Cashfree environment (`sandbox` or `production`) |
+| `CASHFREE_WEBHOOK_URL` | **no** | *(empty)* | Optional public HTTPS webhook URL |
 | `CLOUDINARY_CLOUD_NAME` | **no** | *(empty)* | Cloudinary cloud name — product/profile image hosting |
 | `CLOUDINARY_API_KEY` | **no** | *(empty)* | Cloudinary API key |
 | `CLOUDINARY_API_SECRET` | **no** | *(empty)* | Cloudinary API secret (server-side only, never logged) |
@@ -197,14 +199,42 @@ Seeded certificates for the `/verify` page: **`CV-SEED-0001`**, **`CV-SEED-0002`
 > server is not in production, the 6-digit code is printed to the backend console
 > so the flow can be tested locally. It is **never** logged when SMTP works.
 
-> **Razorpay keys are optional.** Leave both empty and **Cash on Delivery works end-to-end**.
-> For online checkout, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `backend/.env`
-> using Razorpay **test-mode** credentials, then restart the backend. The backend creates or
-> reuses a INR order, verifies the checkout signature against Razorpay, checks the fetched
-> payment's order/amount/currency/captured status, and captures authorized payments before
-> marking an order, donation, or workshop booking paid. Pending payments can be retried.
-> Do not use live credentials until test payments have been verified. Refund processing is
-> not implemented; paid orders/bookings cannot be cancelled from the app.
+> **Cashfree credentials are optional.** Leave the App ID and Secret Key empty and **Cash on
+> Delivery works end-to-end**. For online checkout, put your Cashfree sandbox credentials in
+> `backend/.env` and set `CASHFREE_ENV=sandbox`, then restart the backend. CraftVeda creates
+> Cashfree orders from database totals and verifies payment status server-side with Get Order
+> and Get Payments before confirming. Retrying reuses an ACTIVE provider order or creates the
+> next deterministic attempt without creating another CraftVeda order. The API version header
+> is `x-api-version: 2026-01-01`. Configure `CASHFREE_WEBHOOK_URL` only when you have a public
+> HTTPS endpoint; local testing relies on the server-side status check. Do not use live
+> credentials until sandbox payments have been verified. Refund processing is not implemented.
+
+### Cashfree sandbox checkout smoke test (`craftveda_dev`)
+
+1. Keep the existing Cashfree test credentials only in `backend/.env`; set
+   `CASHFREE_ENV=sandbox` and `MONGO_URI=mongodb://localhost:27017/craftveda_dev`.
+   Leave `CASHFREE_WEBHOOK_URL` empty for local testing.
+2. Start MongoDB. In one terminal run `cd backend` then `npm run dev`; in another
+   run `cd frontend` then `npm run dev`.
+3. Open `http://localhost:3000`, sign in as `priya@craftveda.com`, and open a product
+   that has stock. Add it to the cart, open the cart, and select **Proceed to Checkout**.
+4. Enter a shipping address and a 10-digit mobile number (the profile phone is prefilled
+   if present). Select **Pay Online** and click **Place Order**.
+5. In the Cashfree sandbox modal choose **Card** and enter Visa test card
+   `4706131211212123`, expiry `03/2028`, CVV `123`, name `Test`, and OTP `111000`.
+   Alternatively choose **UPI** and enter `testsuccess@gocash`.
+6. Finish the modal. The order detail page should show payment as paid and order as
+   confirmed after the backend checks Cashfree's order and payment APIs. No local webhook
+   is required.
+7. To test a decline, repeat checkout for another item and use UPI VPA
+   `testfailure@gocash`. The order should remain unpaid; use **Retry Payment** on that
+   same order to try again, rather than placing a duplicate CraftVeda order.
+8. To verify COD remains available, place another order and select **Cash on Delivery**.
+
+The test card and UPI values above come from Cashfree's
+[sandbox environment reference](https://www.cashfree.com/docs/payments/online/resources/sandbox-environment.md).
+These steps intentionally use `craftveda_dev`; the automated E2E tests use separate guarded
+databases and must never be pointed at `craftveda` or `craftveda_dev`.
 
 ---
 
@@ -283,26 +313,29 @@ google keep the existing strict auth limiter).
 
 ## Running the E2E tests
 
-Requires local MongoDB. Each script boots a real server on its own port, uses its own
-**throwaway database**, and drops it afterwards — hard-guarded so it can **never** touch
-`craftveda` or `craftveda_dev`.
+Requires local MongoDB. Every E2E script uses a dedicated **throwaway database** and
+guards against touching `craftveda` or `craftveda_dev`. The HTTP E2E scripts boot a real
+server on their own ports; the Cashfree payment E2E runs the real Express app in-process.
 
 ```bash
 cd backend
 
-node tests/step4-reviews.e2e.mjs        # reviews, aggregates, moderation   → 28 tests
-node tests/step5-artisan.e2e.mjs        # artisan stats + own orders        → 22 tests
-node tests/step6-workshops.e2e.mjs      # workshop CRUD/booking/cancel      → 42 tests
-node tests/step8-timeseries.e2e.mjs     # admin dashboard time-series       → 14 tests
-node tests/step10-images.e2e.mjs        # image uploads (Cloudinary mocked) → 25 tests
-node tests/step11-product-edit.e2e.mjs  # product edit load/duplicate/update → 26 tests
-node tests/step12-auth-otp.e2e.mjs      # Google sign-in + OTP reset (both mocked) → 29 tests
-node tests/imagePresets.test.mjs        # shared image preset contract (no DB)   → 6 checks
+node tests/step4-reviews.e2e.mjs
+node tests/step5-artisan.e2e.mjs
+node tests/step6-workshops.e2e.mjs
+node tests/step8-timeseries.e2e.mjs
+node tests/step10-images.e2e.mjs
+node tests/step11-product-edit.e2e.mjs
+node tests/step12-auth-otp.e2e.mjs
+node tests/step13-remaining-features.e2e.mjs
+node tests/payments-cashfree.e2e.mjs  # isolated DB, all Cashfree HTTP calls mocked
+node --test tests/cashfreePayment.test.mjs tests/imagePresets.test.mjs tests/workshopValidators.test.mjs
 ```
 
-Latest results: **28/28 · 22/22 · 42/42 · 14/14 · 25/25 · 26/26 · 29/29 — all passing.**
-Free ports `5093–5099` before running. There are no step 1–3 test scripts; the seven E2E
-scripts above are the suite, plus `imagePresets.test.mjs` (pure assertions, no server).
+Every E2E script uses a dedicated test database with guards against `craftveda` and
+`craftveda_dev`. The Cashfree payment E2E runs the real Express app in-process and replaces
+only requests to the Cashfree sandbox host with a mock; it never sends a real payment request.
+Each E2E cleans up only its own test database.
 
 > `step10` runs with `CLOUDINARY_MOCK=1` and fake credentials — **no real Cloudinary
 > upload ever happens** — and it uses its own throwaway database.
@@ -316,8 +349,11 @@ scripts above are the suite, plus `imagePresets.test.mjs` (pure assertions, no s
 Lint & build:
 
 ```bash
+cd backend
+npm run lint      # oxlint src
+
 cd frontend
-npm run lint      # oxlint — 0 errors (warnings only, exit 0)
+npm run lint      # oxlint
 npm run build     # vite production build → frontend/dist
 ```
 
@@ -336,7 +372,7 @@ npm run build     # vite production build → frontend/dist
 | name | String | required, trim |
 | email | String | required, **unique**, lowercase |
 | password | String | required, min 6 — bcrypt(12) hashed on save, never returned |
-| phone | String | |
+| phone | String | optional 10-digit phone; collected for online checkout and saved to the profile when missing |
 | role | String | enum `CUSTOMER` \| `ARTISAN` \| `ADMIN`, default `CUSTOMER` |
 | status | String | enum `ACTIVE` \| `PENDING` \| `BLOCKED`, default `ACTIVE` |
 | avatar | String | |
@@ -430,10 +466,12 @@ npm run build     # vite production build → frontend/dist
 | shippingCost | Number | default 0 (free over ₹500, else ₹50) |
 | tax | Number | default 0 (18% GST, rounded) |
 | total | Number | required |
-| paymentMethod | String | enum `cod` \| `razorpay` \| legacy `card` \| `upi` \| `netbanking` \| `wallet`, default `cod` |
+| paymentMethod | String | enum `cod` \| legacy `razorpay` online discriminator (now uses Cashfree) \| `card` \| `upi` \| `netbanking` \| `wallet`, default `cod` |
 | paymentStatus | String | enum `pending` \| `paid` \| `failed` \| `refunded`, default `pending` |
-| paymentId | String | Razorpay payment id when verified |
-| razorpayOrderId | String | Razorpay order reused for retries |
+| paymentId | String | Generic verified payment ID (kept for existing consumers) |
+| cashfreeOrderId | String | Current deterministic Cashfree order attempt ID |
+| cashfreePaymentId | String | Cashfree payment ID when verified |
+| cashfreeAttemptCount | Number | Default `0`; increments for each new Cashfree attempt |
 | orderStatus | String | enum `pending` \| `confirmed` \| `processing` \| `shipped` \| `delivered` \| `cancelled`, default `pending` |
 | trackingNumber / trackingUrl | String | |
 | certificate | → Certificate | |
@@ -475,7 +513,9 @@ npm run build     # vite production build → frontend/dist
 | participants | Number | default 1 (bounded by remaining seats) |
 | amount | Number | required — computed server-side |
 | paymentStatus | String | enum `pending` \| `paid` \| `failed` \| `refunded`, default `pending` |
-| paymentId / razorpayOrderId | String | Razorpay payment and reusable order IDs |
+| paymentId | String | Generic verified payment ID |
+| cashfreeOrderId / cashfreePaymentId | String | Cashfree order and payment IDs |
+| cashfreeAttemptCount | Number | Default `0`; increments for each new Cashfree attempt |
 | status | String | enum `booked` \| `confirmed` \| `completed` \| `cancelled`, default `booked` |
 | joinLink | String | |
 | materialsSent | Boolean | default `false` |
@@ -509,7 +549,9 @@ npm run build     # vite production build → frontend/dist
 | campaign | → Campaign | ref declared; **no Campaign model exists** (never populated) |
 | craftType | String | |
 | message | String | max 500 |
-| paymentId / razorpayOrderId | String | Razorpay payment and reusable order IDs |
+| paymentId | String | Generic verified payment ID |
+| cashfreeOrderId / cashfreePaymentId | String | Cashfree order and payment IDs |
+| cashfreeAttemptCount | Number | Default `0`; increments for each new Cashfree attempt |
 | paymentStatus | String | enum `pending` \| `completed` \| `failed` \| `refunded`, default `pending` — public feed counts `completed` only |
 | isAnonymous | Boolean | default `false` |
 | createdAt / updatedAt | Date | |
@@ -570,8 +612,8 @@ npm run build     # vite production build → frontend/dist
 ## Known limitations / future work
 
 1. **Per-item fulfillment for multi-artisan orders** — an order can contain products from several artisans, but the order has a *single* `orderStatus`; there is no per-line artisan status, split shipping or partial delivery.
-2. **Refund processing is not implemented.** Paid orders/bookings cannot be cancelled in-app; refund requests must be handled through support and Razorpay separately.
-3. **Razorpay keys are optional.** COD works without them; order, donation, and workshop payments need valid test or live credentials configured server-side.
+2. **Refund processing is not implemented.** Paid orders/bookings cannot be cancelled in-app; refund requests must be handled through support and Cashfree separately.
+3. **Cashfree credentials are optional.** COD works without them; order, donation, and workshop payments need valid sandbox or live credentials configured server-side.
 5. **Password rules are deliberately minimal** — register and reset-password both require only **min 6 characters**, so existing accounts and tests keep working. Suggested hardening (not implemented): min 8 with upper/lower/digit/symbol, a breached-password check (e.g. HaveIBeenPwned k-anonymity), and progressive lockout on repeated login failures.
 6. **Certificate generation is API-only** (`POST /api/certificates/generate`); the UI only verifies certificates.
 7. **No code-splitting** — the production bundle is a single ~775 kB chunk (Vite warns); lint reports React warnings (0 errors).

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Loading, ErrorState } from '../../components/admin/AdminShell';
 import { toast, errMsg } from '../../components/Toast';
 import { workshopService } from '../../services/workshopService';
-import { runRazorpayPayment } from '../../services/orderService';
+import { runCashfreePayment } from '../../services/orderService';
 import { useAuth } from '../../context/AuthContext';
 import WorkshopImage from '../../components/workshops/WorkshopImage';
 import { inr } from '../../utils/format';
@@ -108,7 +108,7 @@ function WorkshopDetail() {
 
       if (payOnline && totalAmount > 0 && createdBooking?._id) {
         try {
-          await runRazorpayPayment({
+          await runCashfreePayment({
             referenceType: 'workshop',
             referenceId: createdBooking._id,
             description: workshop.title,
@@ -117,7 +117,7 @@ function WorkshopDetail() {
           toast.success('Booking confirmed and paid!');
         } catch (payErr) {
           const raw = errMsg(payErr, 'Payment not completed');
-          if (/razorpay is not configured/i.test(raw)) {
+          if (/online payments are not configured/i.test(raw)) {
             toast.error('Online payment is not configured on this server; seat reserved — pay at venue.');
           } else {
             toast.error(`${raw} Your seat is reserved — you can pay from My Bookings.`);

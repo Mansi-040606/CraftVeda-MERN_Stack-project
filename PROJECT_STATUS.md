@@ -1,8 +1,9 @@
 # CraftVeda — Project Status
 
-> **Date:** 2026-11-16 (Step 9 — final polish)
+> **Date:** 2026-12-06 (Cashfree payment gateway migration)
 > **Scope:** Single merged status document (replaces `PROJECT_STATUS.md` + `project_status_new.md`).
-> All statements below were verified against the current code and a full regression run on this date.
+> Payment migration and focused payment checks were verified on this date; regression-suite
+> exceptions are recorded in §6.
 
 ---
 
@@ -28,7 +29,7 @@ CraftVeda/
 │   │   ├── validators/        ← 6 express-validator rule sets
 │   │   ├── scripts/seedAdmin.js
 │   │   └── utils/             ← ApiError.js, catchAsync.js
-│   └── tests/                 ← 4 E2E scripts (steps 4, 5, 6, 8)
+│   └── tests/                 ← step E2E scripts plus Cashfree payment E2E and focused unit tests
 └── frontend/
     ├── index.html, vite.config.js (port 3000, /api → :5000), postcss, .oxlintrc.json
     ├── public/favicon.svg
@@ -50,8 +51,8 @@ CraftVeda/
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, React Router v7, Vite 8, Tailwind CSS v4 (`@theme`, no config file), Axios, Chart.js + react-chartjs-2, Oxlint |
-| Backend | Node.js (ESM), Express 4, Mongoose 8, jsonwebtoken, bcryptjs, express-validator, helmet, morgan, express-rate-limit, cors (origin restricted to `CLIENT_URL`), qrcode, razorpay, multer/cloudinary/nodemailer (installed, not wired) |
+| Frontend | React 19, React Router v7, Vite 8, Tailwind CSS v4 (`@theme`, no config file), Axios, Chart.js + react-chartjs-2, `@cashfreepayments/cashfree-js`, Oxlint |
+| Backend | Node.js (ESM), Express 4, Mongoose 8, jsonwebtoken, bcryptjs, express-validator, helmet, morgan, express-rate-limit, cors (origin restricted to `CLIENT_URL`), qrcode, Cashfree REST via native `fetch`/`node:crypto`, multer/cloudinary/nodemailer (installed, not wired) |
 | Database | MongoDB (local, port 27017) |
 | Dev proxy | Vite on `:3000` proxies `/api` → `http://localhost:5000` |
 
@@ -60,9 +61,9 @@ CraftVeda/
 ## 3. Backend
 
 ### Server / middleware stack
-`helmet → cors(origin callback on CLIENT_URL, credentials) → express.json → morgan(dev) → rate limiter (/api/: 100000/15min in dev, 100/15min in production, GETs skipped in dev) → auth limiter (login/register: 20/15min) → 15 route mounts → /api/health → errorHandler → 404`
+`helmet → cors(origin callback on CLIENT_URL, credentials) → raw body parser for Cashfree webhook → express.json → morgan(dev) → rate limiter (/api/: 100000/15min in dev, 100/15min in production, GETs skipped in dev) → auth limiter (login/register: 20/15min) → 15 route mounts → /api/health → errorHandler → 404`
 
-- **dotenv quirk:** `server.js` calls `dotenv.config()` after imports are hoisted, so every env read in `src/**` is deliberately lazy (inside functions/request handlers). Verified: `JWT_SECRET`, `MONGO_URI`, `RAZORPAY_*`, `CLIENT_URL`, `NODE_ENV` are all read lazily.
+- **dotenv quirk:** `server.js` calls `dotenv.config()` after imports are hoisted, so every env read in `src/**` is deliberately lazy (inside functions/request handlers). Verified: `JWT_SECRET`, `MONGO_URI`, `CASHFREE_*`, `CLIENT_URL`, `NODE_ENV` are all read lazily.
 - **Auth:** JWT Bearer, 30-day expiry, env-only `JWT_SECRET` (no hardcoded fallback). Middleware: `protect`, `adminOnly`, `artisanOnly`, `allowRoles(...)`. Passwords hashed with bcrypt (12 rounds) in a pre-save hook; `comparePassword()` method.
 - **Validation:** `express-validator` + shared `validate` middleware on auth, cart, wishlist, reviews, workshops, artisan applications, orders, products, admin time-series, certificates, GI-tag admin, artisan my-orders.
 - **Errors:** `ApiError` + `catchAsync` everywhere; `errorHandler` maps CastError→404, duplicate key→400, ValidationError→400, else 500; stack only when `NODE_ENV=development`.
@@ -96,7 +97,8 @@ CraftVeda/
 | | GET `/orders`, GET `/orders/:id`, PUT `/orders/:id/cancel` | owner | cancel restores stock |
 | Cart | GET/POST `/cart`, PUT/DELETE `/cart/:productId`, DELETE `/cart` | shopper | server-side cart |
 | Wishlist | GET `/wishlist`, POST/DELETE `/wishlist/:productId`, POST `/wishlist/:productId/move-to-cart` | shopper | |
-| Payments | POST `/payments/create-order`, POST `/payments/verify` | logged in | Razorpay order/donation/workshop refs; server-side INR amount, receipt, signature, capture and idempotency checks |
+| Payments | POST `/payments/create-order`, POST `/payments/verify` | logged in | Cashfree REST order/donation/workshop refs; DB-derived INR amount, deterministic retry IDs, server-side Get Order/Get Payments verification |
+| | POST `/payments/webhook` | Cashfree | Raw-body HMAC signature validation; successful payments update the same record idempotently |
 | Reviews | GET `/reviews/product/:productId`, GET `/reviews/artisan/:artisanId` | public | approved only + averages |
 | | GET `/reviews/product/:productId/can-review` | logged in | delivered-purchase rule |
 | | POST `/reviews` | logged in | verified purchase, one per user/product (partial unique index) |
@@ -150,6 +152,10 @@ CraftVeda/
 12 collections: `users, artisans, artisanapplications, products, orders, workshops, workshopbookings, reviews, donations, certificates, gitags, craftstories`.
 (Full field-by-field tables live in the README §"Collections & fields".)
 
+Cashfree fields are additive on `Order`, `Donation`, and `WorkshopBooking`:
+`cashfreeOrderId`, `cashfreePaymentId`, and `cashfreeAttemptCount`. `User.phone` already
+exists as an optional field; no user schema change was needed.
+
 **Indexes (verified against live DBs):**
 - Text: `products(name,description,craftType)`, `gi_tags(name,description)`
 - 2dsphere: `artisans.location`
@@ -162,33 +168,37 @@ admin + 5 customers + 3 artisans (3 profiles), 10 products, 10 base orders + 11 
 
 ---
 
-## 6. Verification (Step 9 regression, 2026-11-16)
+## 6. Verification (Cashfree migration, 2026-12-06)
 
 | Check | Result |
 |---|---|
-| `node tests/step4-reviews.e2e.mjs` | **28/28 PASS** |
-| `node tests/step5-artisan.e2e.mjs` | **22/22 PASS** |
-| `node tests/step6-workshops.e2e.mjs` | **42/42 PASS** |
-| `node tests/step8-timeseries.e2e.mjs` | **14/14 PASS** |
-| `npm run lint` (frontend, oxlint) | **PASS** — 0 errors, 48 warnings (exit 0) |
-| `npm run build` (frontend, vite) | **PASS** — built in ~2.6s (chunk-size warning only) |
-| Duplicate-index warnings | **GONE** (probe on throwaway DB: 0 warnings, unique indexes intact) |
-| Console/debugger leftovers in src | **NONE** (only intentional startup/seed logs) |
+| Cashfree payment API E2E (mocked provider) | **PASS** — 11 checks, including COD without keys/phone, database amount, 503, retries, verification, webhook signature and idempotency |
+| `node --test tests/cashfreePayment.test.mjs` | **PASS** — 3/3 |
+| Step 4 / Step 5 E2E | **PASS** — 28/28 and 22/22 |
+| Step 6 workshop E2E | **FAIL** — 14 of 42 assertions fail on venue/session fixtures and dependent booking/cancel expectations; workshop controller/validator logic is outside the payment changes |
+| Step 8 / Step 10 / Step 11 / Step 12 / Step 13 E2E | **PASS** — 14/14, 25/25, 26/26, 35/35, and 8/8 |
+| `workshopValidators.test.mjs` | **PASS** |
+| `imagePresets.test.mjs` | **FAIL** — Windows path separator mismatch in its path assertion |
+| Backend `npm run lint` (oxlint) | **PASS** |
+| Frontend `npm run lint` (oxlint) | **PASS** — 0 errors, 54 warnings |
+| Frontend `npm run build` (Vite) | **PASS** — 887 kB main JS chunk warning |
 
-E2E scripts use dedicated throwaway DBs (`craftveda_step{4,5,6,8}_test`) with hard guards against `craftveda` / `craftveda_dev`; each drops its DB on cleanup. **No step 1–3 E2E scripts exist in the repo** — steps 4, 5, 6, 8 are the complete test suite.
+All E2E scripts use dedicated databases (`craftveda_step*_test` or
+`craftveda_cashfree_e2e_test`) and none target `craftveda` or `craftveda_dev`. The Cashfree
+payment E2E mocks all Cashfree HTTP calls; no real sandbox request was made.
 
 ---
 
 ## 7. Known limitations / future work
 
 1. **Multi-artisan orders have no per-item fulfillment.** An order spans products from several artisans but carries a single `orderStatus` (no per-line artisan status, split shipments, or partial delivery).
-2. **Refund processing is not implemented.** Paid orders and workshop bookings cannot be cancelled in-app; refund requests need manual support and Razorpay handling.
-3. **Razorpay keys are optional.** Without `RAZORPAY_KEY_ID/SECRET`, online payments return a configuration error; **COD works fully without keys**.
+2. **Refund processing is not implemented.** Paid orders and workshop bookings cannot be cancelled in-app; refund requests need manual support and Cashfree handling.
+3. **Cashfree credentials are optional.** Without `CASHFREE_APP_ID` and `CASHFREE_SECRET_KEY`, online payments return `503 Online payments are not configured`; **COD works fully without keys**.
 5. **No image upload UI.** `multer`/`cloudinary` are installed but not wired; product `images[]` are strings entered manually. Nodemailer (password reset e-mail) and Google OAuth are not implemented. Certificate **generation** exists only as `POST /api/certificates/generate` (no UI button) — the UI only *verifies* certificates.
 6. **Backend `npm run lint`** was `eslint src/` with eslint not installed — **fixed in Step 9** to use oxlint (same linter as the frontend).
-7. **Frontend oxlint warnings (48):** mostly `react(set-state-in-effect)` and one `Date.now()` in render — warnings only, 0 errors, exit code 0.
-8. **Single-file bundle (720 kB):** no code-splitting; Vite prints a chunk-size warning.
-9. **Rate limiting is per-IP, not per-user**; production still needs a strong `JWT_SECRET` and real Razorpay test keys.
+7. **Frontend oxlint warnings (54):** warnings only, 0 errors; mostly `react(set-state-in-effect)`.
+8. **Single-file bundle (887 kB):** no code-splitting; Vite prints a chunk-size warning.
+9. **Rate limiting is per-IP, not per-user**; production still needs a strong `JWT_SECRET` and Cashfree production credentials.
 
 ---
 

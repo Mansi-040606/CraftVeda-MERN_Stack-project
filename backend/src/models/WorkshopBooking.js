@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 // WHERE USED: controllers/workshopController.js (book/list/cancel/artisan
-// booking management) and routes/payments.js (Razorpay capture/webhook updates)
+// booking management) and routes/payments.js (Cashfree verification/webhook updates)
 // mounted by routes/workshops.js.
 // HOW USED: workshop booking schema — chosen session slot, participant count,
 // payment/status enums, join link, and post-workshop feedback.
@@ -20,7 +20,9 @@ const workshopBookingSchema = new mongoose.Schema({
     default: 'pending'
   },
   paymentId: String,
-  razorpayOrderId: String,
+  cashfreeOrderId: String,
+  cashfreePaymentId: String,
+  cashfreeAttemptCount: { type: Number, default: 0 },
   status: { 
     type: String, 
     enum: ['booked', 'confirmed', 'completed', 'cancelled'],
