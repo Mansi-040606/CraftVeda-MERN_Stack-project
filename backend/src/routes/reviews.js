@@ -39,8 +39,8 @@ router.patch('/:id', protect, adminOnly, moderateReviewValidators, validate, mod
 router.get('/product/:productId', productIdParamValidators, validate, listProductReviews);
 
 // WHERE USED: GET /api/reviews/product/:productId/can-review — /product/:id
-// "write a review" eligibility check for the logged-in user.
-// HOW USED: protect + productIdParamValidators + validate; checks prior purchase.
+// "write a review" eligibility check and verified-purchase status.
+// HOW USED: protect + productIdParamValidators + validate; prevents own and duplicate reviews.
 router.get('/product/:productId/can-review', protect, productIdParamValidators, validate, checkCanReview);
 
 // WHERE USED: GET /api/reviews/artisan/:artisanId — review list on /artisan/:id.
@@ -48,7 +48,7 @@ router.get('/product/:productId/can-review', protect, productIdParamValidators, 
 router.get('/artisan/:artisanId', artisanIdParamValidators, validate, listArtisanReviews);
 
 // WHERE USED: POST /api/reviews — review form submit on /product/:id or /artisan/:id.
-// HOW USED: protect + createReviewValidators + validate; only buyers can create.
+// HOW USED: protect + createReviewValidators + validate; delivered orders earn a verified badge.
 router.post('/', protect, createReviewValidators, validate, createReview);
 
 // WHERE USED: PUT /api/reviews/:id/helpful — "Helpful" toggle on review cards.

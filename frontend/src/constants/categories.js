@@ -1,13 +1,11 @@
-// WHERE USED: Products page and Donate page (CATEGORIES); ProductCard,
-// ProductDetail, VerifyCertificate (categoryLabel).
-// HOW USED: shared product-category constants — CATEGORIES feeds <select>
-// options and filters, categoryLabel maps a stored value to its display label.
+// WHERE USED: Home/Donate pages (CATEGORIES); ProductCard, ProductDetail,
+// VerifyCertificate, Admin and artisan forms (categoryLabel).
+// HOW USED: shared craft labels for curated experiences and known categories.
+// Product forms and the public catalogue load managed categories from the API.
 
 // WHERE USED: pages/Products/index.jsx (category filter), pages/Donate/index.jsx
 // (craft-category filter).
-// HOW USED: array of { value, label } pairs mirroring the backend Product
-// category enum; map over it to render dropdown/filter options.
-// Product categories — must match the backend Product enum.
+// HOW USED: array of { value, label } pairs for curated craft experiences.
 export const CATEGORIES = [
   { value: 'textiles', label: 'Textiles' },
   { value: 'pottery', label: 'Pottery' },

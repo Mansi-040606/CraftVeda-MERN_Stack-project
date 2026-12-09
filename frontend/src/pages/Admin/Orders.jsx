@@ -2,10 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import adminApi from '../../services/adminApi';
 import { toast, errMsg } from '../../components/Toast';
 import { AdminShell, Loading, ErrorState, EmptyState, Pager } from '../../components/admin/AdminShell';
+import ProductImage from '../../components/product/ProductImage';
 
 const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
 const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded'];
 const inr = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
+const paymentMethodLabel = (order) => {
+  if (!order.paymentMethod || order.paymentMethod === 'cod') return 'Cash on delivery';
+  return order.paymentStatus === 'pending' ? 'Online · payment not confirmed' : 'Online (Cashfree)';
+};
 
 // WHERE USED: /admin/orders — admin orders management (App.jsx).
 // HOW USED: AdminShell order table with order/payment status filters and tracking editor; adminApi.orders() to list, updateOrderStatus() to change status or save tracking.
@@ -54,7 +59,11 @@ function AdminOrders() {
     try {
       // QUERY: main — update an order's fulfilment status.
       await adminApi.updateOrderStatus(order._id, status);
-      toast.success(`Order marked ${status}`);
+      toast.success(
+        status === 'delivered' && order.paymentMethod === 'cod' && order.paymentStatus === 'pending'
+          ? 'Order delivered and COD payment marked paid'
+          : `Order marked ${status}`
+      );
       load();
     } catch (err) {
       toast.error(errMsg(err, 'Failed to update order status'));
@@ -199,12 +208,36 @@ function AdminOrders() {
                     {order.user?.name || 'Unknown'}
                     <span className="block text-xs text-ink-faint">{order.user?.email}</span>
                   </td>
-                  <td className="p-3 text-terracotta-dark">{(order.items || []).length}</td>
+                  <td className="p-3">
+                    <div className="flex min-w-52 flex-col gap-2">
+                      {(order.items || []).map((item) => (
+                        <div key={item._id} className="flex items-center gap-2">
+                          <ProductImage
+                            src={item.product?.images?.[0]}
+                            alt={item.product?.name || 'Product'}
+                            frame="h-10 w-10 shrink-0 rounded-sm"
+                            preset="thumb_140"
+                          />
+                          <div className="min-w-0">
+                            <span className="block max-w-40 truncate text-xs font-medium text-ink">
+                              {item.product?.name || 'Product'}
+                            </span>
+                            <span className="block text-xs text-ink-faint">
+                              {item.quantity} × {inr(item.price)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </td>
                   <td className="p-3 font-medium text-ink">{inr(order.total)}</td>
                   <td className="p-3">
-                    <span className={`px-2 py-1 rounded text-xs ${order.paymentStatus === 'paid' ? 'bg-green-100 text-green-800' : 'bg-parchment text-ink-soft'}`}>
-                      {order.paymentStatus}
-                    </span>
+                    <div className="flex flex-col items-start gap-1">
+                      <span className={`px-2 py-1 rounded text-xs ${order.paymentStatus === 'paid' ? 'bg-green-100 text-green-800' : 'bg-parchment text-ink-soft'}`}>
+                        {order.paymentStatus}
+                      </span>
+                      <span className="text-xs text-ink-faint">{paymentMethodLabel(order)}</span>
+                    </div>
                   </td>
                   <td className="p-3">
                     <span className="px-2 py-1 rounded text-xs bg-parchment text-ink-soft">{order.orderStatus}</span>

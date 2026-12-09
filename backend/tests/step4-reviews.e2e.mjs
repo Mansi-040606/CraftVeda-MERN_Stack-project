@@ -292,20 +292,20 @@ async function runTests(seedData) {
     assert(status === 404, `got ${status}`);
   });
 
-  await check('no purchase at all -> 403', async () => {
-    const { status, json } = await req('POST', '/reviews', {
-      token: tNone, body: { product: ids.p1, rating: 5, comment: 'Never bought this' }
+  await check('user without a purchase may review, unverified -> allowed:true', async () => {
+    const { status, json } = await req('GET', `/reviews/product/${ids.p2}/can-review`, {
+      token: tNone
     });
-    assert(status === 403, `got ${status}`);
-    assert(/delivered/i.test(json?.message || ''), `got: ${json?.message}`);
+    assert(status === 200, `got ${status}`);
+    assert(json.allowed === true && json.isVerifiedPurchase === false, JSON.stringify(json));
   });
 
-  await check('order not yet delivered -> 403', async () => {
-    const { status, json } = await req('POST', '/reviews', {
-      token: tPending, body: { product: ids.p1, rating: 5, comment: 'Still waiting' }
+  await check('pending-order buyer may review, unverified -> allowed:true', async () => {
+    const { status, json } = await req('GET', `/reviews/product/${ids.p1}/can-review`, {
+      token: tPending
     });
-    assert(status === 403, `got ${status}`);
-    assert(/delivered/i.test(json?.message || ''), `got: ${json?.message}`);
+    assert(status === 200, `got ${status}`);
+    assert(json.allowed === true && json.isVerifiedPurchase === false, JSON.stringify(json));
   });
 
   await check('own-product rule (artisan reviews self) -> 403', async () => {
@@ -369,7 +369,7 @@ async function runTests(seedData) {
       token: tBuyer1
     });
     assert(status === 200, `got ${status}`);
-    assert(json.allowed === true, JSON.stringify(json));
+    assert(json.allowed === true && json.isVerifiedPurchase === true, JSON.stringify(json));
   });
 
   await check('can-review: requires login -> 401', async () => {
@@ -458,10 +458,24 @@ async function runTests(seedData) {
     assert(again.json.review.helpful === 1, `helpful after repeat=${again.json.review.helpful}`);
   });
 
+  await check('signed-in user without a purchase can post an unverified review', async () => {
+    const { status, json } = await req('POST', '/reviews', {
+      token: tNone,
+      body: { product: ids.p2, rating: 4, comment: 'I like this design' }
+    });
+    assert(status === 201, `got ${status}: ${JSON.stringify(json)}`);
+    assert(json?.review?.isVerifiedPurchase === false, 'unverified review marked verified');
+
+    const publicReviews = await req('GET', `/reviews/product/${ids.p2}`);
+    assert(publicReviews.status === 200, `public list got ${publicReviews.status}`);
+    assert(publicReviews.json.total === 1, `total=${publicReviews.json.total}`);
+    assert(publicReviews.json.reviews[0].isVerifiedPurchase === false, 'public review lost verification state');
+  });
+
   await check('admin review list -> 200, customer list -> 403', async () => {
     const adminList = await req('GET', '/reviews', { token: tAdmin });
     assert(adminList.status === 200, `admin got ${adminList.status}`);
-    assert(adminList.json.total === 2, `total=${adminList.json.total}`);
+    assert(adminList.json.total === 3, `total=${adminList.json.total}`);
 
     const customerList = await req('GET', '/reviews', { token: tBuyer1 });
     assert(customerList.status === 403, `customer got ${customerList.status}`);

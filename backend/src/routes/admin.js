@@ -1,4 +1,5 @@
 import express from 'express';
+import { body } from 'express-validator';
 import { protect, adminOnly } from '../middleware/auth.js';
 import User from '../models/User.js';
 import Product from '../models/Product.js';
@@ -8,6 +9,7 @@ import ArtisanApplication from '../models/ArtisanApplication.js';
 import Donation from '../models/Donation.js';
 import catchAsync from '../utils/catchAsync.js';
 import ApiError from '../utils/ApiError.js';
+import { updatePaymentStatusForDelivery } from '../utils/orderPaymentStatus.js';
 import validate from '../middleware/validate.js';
 import { timeSeriesValidators } from '../validators/adminValidators.js';
 import { getTimeSeries } from '../controllers/adminStatsController.js';
@@ -76,6 +78,17 @@ router.get('/stats', protect, adminOnly, catchAsync(async (req, res) => {
 // adminStatsController.getTimeSeries.
 router.get('/stats/timeseries', protect, adminOnly, timeSeriesValidators, validate, getTimeSeries);
 
+// WHERE USED: GET /api/admin/artisans — artisan owner selector in Admin/Products.
+// HOW USED: protect + adminOnly; includes verified and newly approved artisan profiles.
+router.get('/artisans', protect, adminOnly, catchAsync(async (req, res) => {
+  const artisans = await Artisan.find()
+    .select('businessName user isVerified')
+    .populate('user', 'name email')
+    .sort('businessName');
+
+  res.json({ success: true, artisans });
+}));
+
 // WHERE USED: GET /api/admin/users — /admin/users table (search, role filter, paging).
 // HOW USED: protect + adminOnly; role/search from query string; password excluded.
 router.get('/users', protect, adminOnly, catchAsync(async (req, res) => {
@@ -95,16 +108,35 @@ router.get('/users', protect, adminOnly, catchAsync(async (req, res) => {
   res.json({ success: true, users, total: await User.countDocuments(query) });
 }));
 
-// WHERE USED: PUT /api/admin/users/:id — edit name/role/status on /admin/users.
-// HOW USED: protect + adminOnly; allowlist limits which body fields are applied.
-router.put('/users/:id', protect, adminOnly, catchAsync(async (req, res) => {
+// WHERE USED: PUT /api/admin/users/:id — edit role/status on /admin/users.
+// HOW USED: protect + adminOnly; only customer/artisan roles and active/blocked statuses are editable.
+router.put('/users/:id', protect, adminOnly, [
+  body('role')
+    .optional()
+    .isIn(['CUSTOMER', 'ARTISAN']).withMessage('Role must be CUSTOMER or ARTISAN'),
+  body('status')
+    .optional()
+    .isIn(['ACTIVE', 'BLOCKED']).withMessage('Status must be ACTIVE or BLOCKED')
+], validate, catchAsync(async (req, res) => {
+  if (req.body.email !== undefined) {
+    throw new ApiError(400, 'Email cannot be edited from admin user management');
+  }
+
   const allowlist = ['name', 'role', 'status'];
   const updates = {};
   for (const field of allowlist) {
     if (req.body[field] !== undefined) updates[field] = req.body[field];
   }
 
-  // QUERY: main — update allowed user fields, return password-free record.
+  if (updates.role !== undefined) {
+    const existing = await User.findById(req.params.id).select('role');
+    if (!existing) throw new ApiError(404, 'User not found');
+    if (existing.role === 'ADMIN') {
+      throw new ApiError(403, 'Admin roles cannot be changed here');
+    }
+  }
+
+  // QUERY: update allowed user fields, return the password-free record.
   const user = await User.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true }).select('-password');
   if (!user) throw new ApiError(404, 'User not found');
   res.json({ success: true, user });
@@ -114,6 +146,21 @@ router.put('/users/:id', protect, adminOnly, catchAsync(async (req, res) => {
 // HOW USED: protect + adminOnly; orderStatus/paymentStatus from query string.
 router.get('/orders', protect, adminOnly, catchAsync(async (req, res) => {
   const { page = 1, limit = 20, orderStatus, paymentStatus } = req.query;
+
+  // Repair COD orders delivered before delivery began updating payment status.
+  await Order.updateMany(
+    {
+      orderStatus: 'delivered',
+      paymentStatus: 'pending',
+      $or: [
+        { paymentMethod: 'cod' },
+        { paymentMethod: null },
+        { paymentMethod: { $exists: false } }
+      ]
+    },
+    { $set: { paymentStatus: 'paid' } }
+  );
+
   const query = {};
   if (orderStatus) query.orderStatus = orderStatus;
   if (paymentStatus) query.paymentStatus = paymentStatus;
@@ -124,7 +171,7 @@ router.get('/orders', protect, adminOnly, catchAsync(async (req, res) => {
   // QUERY: main — filtered order list with customer and product details.
   const orders = await Order.find(query)
     .populate('user', 'name email')
-    .populate('items.product', 'name price')
+    .populate('items.product', 'name price images')
     .sort('-createdAt')
     .skip((page - 1) * limit)
     .limit(Number(limit));
@@ -139,8 +186,8 @@ router.get('/orders', protect, adminOnly, catchAsync(async (req, res) => {
 }));
 
 // WHERE USED: PUT /api/admin/orders/:id/status — status dropdown on /admin/orders.
-// HOW USED: protect + adminOnly; status allowlist; cancelling restores stock and
-// blocks paid orders until refunded; tracking fields optional.
+// HOW USED: protect + adminOnly; status allowlist; COD payment is marked paid
+// on delivery; cancelling restores stock and blocks paid orders until refunded.
 router.put('/orders/:id/status', protect, adminOnly, catchAsync(async (req, res) => {
   const { orderStatus, trackingNumber, trackingUrl } = req.body;
   const allowed = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
@@ -163,6 +210,7 @@ router.put('/orders/:id/status', protect, adminOnly, catchAsync(async (req, res)
     ));
   }
 
+  order.paymentStatus = updatePaymentStatusForDelivery(order, orderStatus);
   order.orderStatus = orderStatus;
   if (trackingNumber !== undefined) order.trackingNumber = String(trackingNumber).trim();
   if (trackingUrl !== undefined) order.trackingUrl = String(trackingUrl).trim();

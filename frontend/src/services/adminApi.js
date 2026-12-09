@@ -13,7 +13,7 @@ const adminApi = {
 
   // QUERY: main — paginated user list for Admin/Users.
   users: (params) => api.get('/admin/users', { params }),
-  // QUERY: main — edit one user's profile/role from Admin/Users.
+  // QUERY: main — edit a user's role or status from Admin/Users.
   updateUser: (id, data) => api.put(`/admin/users/${id}`, data),
   // QUERY: main — delete a user from Admin/Users.
   deleteUser: (id) => api.delete(`/admin/users/${id}`),
@@ -54,12 +54,16 @@ const adminApi = {
 
   // QUERY: main — admin GI tag list for Admin/GITags.
   giTags: (params) => api.get('/gi-tags/admin', { params }),
+  // QUERY: main — admin GI tag detail for the detail and edit pages.
+  getGITag: (id) => api.get(`/gi-tags/admin/${id}`),
   // QUERY: main — create a GI tag from Admin/GITags.
   createGITag: (data) => api.post('/gi-tags', data),
   // QUERY: main — full edit of a GI tag in Admin/GITags.
   updateGITag: (id, data) => api.put(`/gi-tags/${id}`, data),
   // QUERY: main — partial GI tag edit (e.g. isActive) in Admin/GITags.
   patchGITag: (id, data) => api.patch(`/gi-tags/${id}`, data),
+  // QUERY: main — delete an unreferenced GI tag from Admin/GITags.
+  deleteGITag: (id) => api.delete(`/gi-tags/${id}`),
 
   // QUERY: main — craft story list for Admin/Stories.
   stories: (params) => api.get('/craft-stories', { params }),
@@ -75,8 +79,8 @@ const adminApi = {
   // QUERY: main — approve/unapprove a review in Admin/Reviews.
   patchReview: (id, data) => api.patch(`/reviews/${id}`, data),
 
-  // QUERY: main — artisan picker data (e.g. product owner dropdown) in Admin/Products.
-  artisans: (params) => api.get('/artisans', { params }),
+  // QUERY: main — all artisan profiles for the owner dropdown in Admin/Products.
+  artisans: () => api.get('/admin/artisans'),
 };
 
 export default adminApi;

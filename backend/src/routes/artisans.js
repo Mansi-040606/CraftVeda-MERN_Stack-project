@@ -51,12 +51,13 @@ const createArtisanValidators = [
     .isMongoId().withMessage('User must be a valid id')
 ];
 
-// WHERE USED: GET /api/artisans — /artisans directory page (city/state/craft filters).
-// HOW USED: public, no auth; verified-only filter; pagination from query string.
+// WHERE USED: GET /api/artisans — public artisan directory and homepage count.
+// HOW USED: public, no auth; lists profiles for users currently holding the ARTISAN role.
 router.get('/', catchAsync(async (req, res) => {
   const { page = 1, limit = 12, city, state, craftType, search, sort = '-createdAt' } = req.query;
 
-  const query = { isVerified: true };
+  const artisanUserIds = await User.distinct('_id', { role: 'ARTISAN' });
+  const query = { user: { $in: artisanUserIds } };
 
   if (city) query['location.city'] = new RegExp(city, 'i');
   if (state) query['location.state'] = new RegExp(state, 'i');
@@ -68,12 +69,12 @@ router.get('/', catchAsync(async (req, res) => {
     ];
   }
 
-  // QUERY: main — count verified artisans matching filters for pagination.
+  // QUERY: main — count matching profiles linked to current ARTISAN accounts.
   const total = await Artisan.countDocuments(query);
 
-  // QUERY: main — paged artisan list with linked user name/email/avatar.
+  // QUERY: main — paged artisan list with only public applicant name and avatar.
   const artisans = await Artisan.find(query)
-    .populate('user', 'name email avatar')
+    .populate('user', 'name avatar')
     .sort(sort)
     .skip((page - 1) * limit)
     .limit(Number(limit));
@@ -154,11 +155,11 @@ router.post('/me/cover-image', protect, artisanOnly, requireCloudinary,
 // HOW USED: public, no auth; 404 when missing.
 router.get('/:id', catchAsync(async (req, res) => {
 
-  // QUERY: main — load one artisan with linked user contact details.
+  // QUERY: main — load one profile only if its linked user is still an artisan.
   const artisan = await Artisan.findById(req.params.id)
-    .populate('user', 'name email avatar phone');
+    .populate({ path: 'user', select: 'name avatar', match: { role: 'ARTISAN' } });
 
-  if (!artisan) throw new ApiError(404, 'Artisan not found');
+  if (!artisan || !artisan.user) throw new ApiError(404, 'Artisan not found');
 
   res.json({ success: true, artisan });
 }));

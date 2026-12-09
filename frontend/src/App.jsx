@@ -31,6 +31,8 @@ import AdminApplications from './pages/Admin/Applications';
 import AdminWorkshops from './pages/Admin/Workshops';
 import AdminDonations from './pages/Admin/Donations';
 import AdminGITags from './pages/Admin/GITags';
+import AdminGITagDetail from './pages/Admin/GITagDetail';
+import AdminGITagEdit from './pages/Admin/GITagEdit';
 import AdminStories from './pages/Admin/Stories';
 import AdminReviews from './pages/Admin/Reviews';
 import ToastHost from './components/Toast';
@@ -160,6 +162,14 @@ function App() {
           {/* HOW USED: AdminGITags — GI tag management. */}
           <Route path="/admin/gi-tags" element={
             <ProtectedRoute allowedRoles={['ADMIN']}><AdminGITags /></ProtectedRoute>
+          } />
+          {/* HOW USED: AdminGITagEdit — edit a GI tag from its details page. */}
+          <Route path="/admin/gi-tags/:id/edit" element={
+            <ProtectedRoute allowedRoles={['ADMIN']}><AdminGITagEdit /></ProtectedRoute>
+          } />
+          {/* HOW USED: AdminGITagDetail — view a GI tag from the admin list. */}
+          <Route path="/admin/gi-tags/:id" element={
+            <ProtectedRoute allowedRoles={['ADMIN']}><AdminGITagDetail /></ProtectedRoute>
           } />
           {/* HOW USED: AdminStories — craft story management. */}
           <Route path="/admin/stories" element={

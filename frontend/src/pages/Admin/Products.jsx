@@ -2,8 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import adminApi from '../../services/adminApi';
 import { toast, errMsg } from '../../components/Toast';
 import { AdminShell, Loading, ErrorState, EmptyState, Pager } from '../../components/admin/AdminShell';
+import ProductCategoryManager from './ProductCategoryManager';
+import useProductCategories from '../../hooks/useProductCategories';
+import { categoryLabel } from '../../constants/categories';
+import ProductImage from '../../components/product/ProductImage';
 
-const CATEGORIES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other'];
 const inr = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 const emptyForm = {
   name: '', description: '', price: '', category: 'textiles', craftType: '', stock: 1, isActive: true, artisan: ''
@@ -26,6 +29,8 @@ function AdminProducts() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [stockDraft, setStockDraft] = useState({});
+  const [showCategories, setShowCategories] = useState(false);
+  const { categories, loading: categoriesLoading, reload: reloadCategories } = useProductCategories();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -55,15 +60,19 @@ function AdminProducts() {
   }, [load]);
 
   useEffect(() => {
-    // QUERY: main — artisan list for the product owner dropdown.
-    adminApi.artisans({ limit: 100 })
+    // QUERY: main — all artisan profiles, including newly approved artisans, for the owner dropdown.
+    adminApi.artisans()
       .then((res) => setArtisans(res.data.artisans || []))
-      .catch(() => setArtisans([]));
+      .catch((err) => toast.error(errMsg(err, 'Failed to load artisans')));
   }, []);
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ ...emptyForm, artisan: artisans[0]?._id || '' });
+    setForm({
+      ...emptyForm,
+      category: categories.find((category) => category.name === 'textiles')?.name || categories[0]?.name || '',
+      artisan: artisans[0]?._id || ''
+    });
     setShowForm(true);
   };
 
@@ -179,8 +188,24 @@ function AdminProducts() {
         <button onClick={openAdd} className="px-4 py-2 bg-terracotta text-white rounded-sm text-sm">
           Add Product
         </button>
+        <button
+          onClick={() => setShowCategories((visible) => !visible)}
+          className="px-4 py-2 bg-parchment text-ink-soft rounded-sm text-sm"
+        >
+          {showCategories ? 'Hide Categories' : 'Manage Categories'}
+        </button>
         <span className="text-sm text-ink-soft">{total} products</span>
       </div>
+
+      {showCategories && (
+        <ProductCategoryManager
+          categories={categories}
+          onCategoriesChange={async () => {
+            await reloadCategories();
+            await load();
+          }}
+        />
+      )}
 
       {showForm && (
         <form onSubmit={save} className="bg-white rounded-sm border border-ink/10 p-6 mb-4 grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -188,21 +213,33 @@ function AdminProducts() {
           <input required minLength={2} placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="border border-ink/10 rounded-sm px-3 py-2 text-sm" />
           <input required type="number" min="1" step="0.01" placeholder="Price" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="border border-ink/10 rounded-sm px-3 py-2 text-sm" />
           <textarea required placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="border border-ink/10 rounded-sm px-3 py-2 text-sm md:col-span-2" rows={3} />
-          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="border border-ink/10 rounded-sm px-3 py-2 text-sm">
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          <select required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="border border-ink/10 rounded-sm px-3 py-2 text-sm">
+            <option value="" disabled>
+              {categoriesLoading ? 'Loading categories...' : 'Select category'}
+            </option>
+            {categories.map((category) => (
+              <option key={category._id} value={category.name}>{categoryLabel(category.name)}</option>
+            ))}
           </select>
           <input required placeholder="Craft type (e.g. Block Printing)" value={form.craftType} onChange={(e) => setForm({ ...form, craftType: e.target.value })} className="border border-ink/10 rounded-sm px-3 py-2 text-sm" />
           <input required type="number" min="0" placeholder="Stock" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} className="border border-ink/10 rounded-sm px-3 py-2 text-sm" />
           <select required value={form.artisan} onChange={(e) => setForm({ ...form, artisan: e.target.value })} className="border border-ink/10 rounded-sm px-3 py-2 text-sm">
             <option value="">Select artisan</option>
-            {artisans.map((a) => <option key={a._id} value={a._id}>{a.businessName}</option>)}
+            {artisans.map((a) => (
+              <option key={a._id} value={a._id}>
+                {a.businessName || a.user?.name || 'Unnamed artisan'}
+                {a.user?.name && a.businessName && a.user.name !== a.businessName
+                  ? ` — ${a.user.name}`
+                  : ''}
+              </option>
+            ))}
           </select>
           <label className="flex items-center gap-2 text-sm text-ink-soft">
             <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
             Active
           </label>
           <div className="flex gap-3 md:col-span-2">
-            <button type="submit" disabled={saving} className="px-4 py-2 bg-terracotta text-white rounded-sm text-sm disabled:opacity-50">
+            <button type="submit" disabled={saving || categoriesLoading} className="px-4 py-2 bg-terracotta text-white rounded-sm text-sm disabled:opacity-50">
               {saving ? 'Saving...' : editing ? 'Save Changes' : 'Create Product'}
             </button>
             <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 bg-parchment text-ink-soft rounded-sm text-sm">
@@ -232,9 +269,19 @@ function AdminProducts() {
             <tbody>
               {products.map((product) => (
                 <tr key={product._id} className="border-b border-ink/5">
-                  <td className="p-3 font-medium text-ink">
-                    {product.name}
-                    <span className="block text-xs text-ink-faint">{product.artisan?.businessName}</span>
+                  <td className="p-3">
+                    <div className="flex items-center gap-3">
+                      <ProductImage
+                        src={product.images?.[0]}
+                        alt={product.name}
+                        frame="h-11 w-11 shrink-0 rounded-sm"
+                        preset="thumb_140"
+                      />
+                      <div className="min-w-0">
+                        <span className="block truncate font-medium text-ink">{product.name}</span>
+                        <span className="block text-xs text-ink-faint">{product.artisan?.businessName}</span>
+                      </div>
+                    </div>
                   </td>
                   <td className="p-3 text-terracotta-dark">{product.category}</td>
                   <td className="p-3 text-ink">{inr(product.price)}</td>

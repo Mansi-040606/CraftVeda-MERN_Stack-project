@@ -174,9 +174,9 @@ function Artisans() {
                       className="bg-white rounded-sm border border-ink/10 overflow-hidden hover:shadow-lg transition group"
                     >
                       <div className="bg-parchment h-40 flex items-center justify-center overflow-hidden">
-                        {artisan.profileImage ? (
+                        {artisan.profileImage || artisan.user?.avatar ? (
                           <ProductImage
-                            src={artisan.profileImage}
+                            src={artisan.profileImage || artisan.user.avatar}
                             alt={artisan.businessName}
                             frame="h-full w-full"
                             w={640}
@@ -193,6 +193,9 @@ function Artisans() {
                             <h3 className="font-semibold text-ink group-hover:text-terracotta-dark transition">
                               {artisan.businessName}
                             </h3>
+                            {artisan.user?.name && artisan.user.name !== artisan.businessName && (
+                              <p className="text-sm text-ink-soft mt-1">{artisan.user.name}</p>
+                            )}
                             <p className="text-sm text-ink-soft mt-1">
                               {[artisan.location?.city, artisan.location?.state].filter(Boolean).join(', ') || 'India'}
                             </p>

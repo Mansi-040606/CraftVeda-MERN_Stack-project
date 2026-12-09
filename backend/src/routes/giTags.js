@@ -1,6 +1,9 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import { body } from 'express-validator';
 import GITag from '../models/GITag.js';
+import Product from '../models/Product.js';
+import Artisan from '../models/Artisan.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
 import catchAsync from '../utils/catchAsync.js';
@@ -35,6 +38,18 @@ router.get('/admin', protect, adminOnly, catchAsync(async (req, res) => {
     .limit(Number(limit));
 
   res.json({ success: true, giTags, page: Number(page), pages: Math.ceil(total / limit), total });
+}));
+
+// WHERE USED: GET /api/gi-tags/admin/:id — admin GI tag detail and edit pages.
+// HOW USED: protect + adminOnly; includes linked artisans for the detail view.
+router.get('/admin/:id', protect, adminOnly, catchAsync(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid GI tag id');
+
+  const giTag = await GITag.findById(req.params.id)
+    .populate('artisans', 'businessName profileImage');
+  if (!giTag) throw new ApiError(404, 'GI Tag not found');
+
+  res.json({ success: true, giTag });
 }));
 
 // WHERE USED: POST /api/gi-tags — "New GI tag" form on /admin/gi-tags.
@@ -101,6 +116,27 @@ router.patch('/:id', protect, adminOnly, [
   const giTag = await GITag.findByIdAndUpdate(req.params.id, { isActive: req.body.isActive }, { new: true, runValidators: true });
   if (!giTag) throw new ApiError(404, 'GI Tag not found');
   res.json({ success: true, giTag });
+}));
+
+// WHERE USED: DELETE /api/gi-tags/:id — admin GI tag management.
+// HOW USED: protect + adminOnly; refuses deletion while products or artisans
+// still reference the tag, preventing dangling GI tag references.
+router.delete('/:id', protect, adminOnly, catchAsync(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid GI tag id');
+
+  const giTag = await GITag.findById(req.params.id);
+  if (!giTag) throw new ApiError(404, 'GI Tag not found');
+
+  const [productCount, artisanCount] = await Promise.all([
+    Product.countDocuments({ giTag: giTag._id }),
+    Artisan.countDocuments({ giTag: giTag._id })
+  ]);
+  if (productCount || artisanCount || giTag.artisans.length) {
+    throw new ApiError(409, 'Remove this GI tag from linked products and artisans before deleting it');
+  }
+
+  await giTag.deleteOne();
+  res.json({ success: true, message: 'GI tag deleted' });
 }));
 
 // HOW USED: craft types accepted by the public list filter. The GITag model

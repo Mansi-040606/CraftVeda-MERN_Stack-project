@@ -3,6 +3,7 @@ dotenv.config();
 import app from './src/app.js';
 import connectDB from './src/config/db.js';
 import { verifyMailer } from './src/utils/mailer.js';
+import { ensureDefaultProductCategories } from './src/utils/productCategories.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -10,6 +11,7 @@ const PORT = process.env.PORT || 5000;
 // HOW USED: connect Mongo first, run one-shot SMTP health check, then
 // app.listen; exits on DB failure or EADDRINUSE port conflict.
 connectDB().then(async () => {
+  await ensureDefaultProductCategories();
   await verifyMailer();
   const server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
@@ -27,6 +29,6 @@ connectDB().then(async () => {
     throw err;
   });
 }).catch((err) => {
-  console.error('Failed to connect to database:', err);
+  console.error('Failed to start server:', err);
   process.exit(1);
 });

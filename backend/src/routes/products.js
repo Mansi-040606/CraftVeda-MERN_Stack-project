@@ -1,6 +1,7 @@
 import express from 'express';
 import { body } from 'express-validator';
 import Product from '../models/Product.js';
+import ProductCategory from '../models/ProductCategory.js';
 import Artisan from '../models/Artisan.js';
 import { protect, adminOnly, artisanOnly } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
@@ -24,8 +25,6 @@ import {
 // check bodies; catchAsync forwards errors; Cloudinary helpers handle images.
 // MAIN QUERY PURPOSE: filter/sort/paginate products, ownership checks, CRUD, image ops.
 const router = express.Router();
-
-const PRODUCT_CATEGORIES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other'];
 
 // HOW USED: loads the Artisan profile of the logged-in user for write routes.
 // Returns null for admins, because admins manage products of any artisan.
@@ -70,7 +69,14 @@ const productValidators = [
     .isFloat({ gt: 0 }).withMessage('Price must be greater than 0'),
   body('category')
     .notEmpty().withMessage('Category is required').bail()
-    .isIn(PRODUCT_CATEGORIES).withMessage(`Category must be one of: ${PRODUCT_CATEGORIES.join(', ')}`),
+    .isString().withMessage('Category must be a string').bail()
+    .trim()
+    .custom(async (name) => {
+      if (!await ProductCategory.exists({ name })) {
+        throw new Error('Select an available product category');
+      }
+      return true;
+    }),
   body('craftType')
     .notEmpty().withMessage('Craft type is required').bail()
     .isString().withMessage('Craft type must be a string')

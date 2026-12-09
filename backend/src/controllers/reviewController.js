@@ -5,6 +5,7 @@ import Artisan from '../models/Artisan.js';
 import Order from '../models/Order.js';
 import catchAsync from '../utils/catchAsync.js';
 import ApiError from '../utils/ApiError.js';
+import { evaluateProductReviewPolicy } from '../utils/productReviewPolicy.js';
 
 const round2 = (value) => Math.round(value * 100) / 100;
 
@@ -47,43 +48,31 @@ export const recalcArtisanRating = async (artisanId) => {
   );
 };
 
-// HOW USED: single source of truth for "may this user review this product?" —
-// shared by POST / and GET /product/:id/can-review so both always agree.
+// HOW USED: shared by POST / and GET /product/:id/can-review. Any signed-in
+// user may review once; delivered purchases receive a verified-purchase badge.
 const evaluateReviewability = async (userId, product) => {
 
   // QUERY: check whether the logged-in user owns this product via Artisan profile.
   const ownProfile = await Artisan.findOne({ user: userId }).select('_id');
-
-  if (ownProfile && product.artisan.equals(ownProfile._id)) {
-    return { allowed: false, reason: 'You cannot review your own product' };
+  const isOwner = Boolean(ownProfile && product.artisan.equals(ownProfile._id));
+  if (isOwner) {
+    return evaluateProductReviewPolicy({ isOwner });
   }
 
   // QUERY: prevent a second review by the same user for this product.
   const existing = await Review.findOne({ user: userId, product: product._id }).select('_id');
-
   if (existing) {
-    return {
-      allowed: false,
-      alreadyReviewed: true,
-      reason: 'You have already reviewed this product'
-    };
+    return evaluateProductReviewPolicy({ alreadyReviewed: true });
   }
 
-  // QUERY: allow review only after the customer's order was delivered.
+  // QUERY: mark reviews as verified only when a matching order was delivered.
   const received = await Order.exists({
     user: userId,
     orderStatus: 'delivered',
     'items.product': product._id
   });
 
-  if (!received) {
-    return {
-      allowed: false,
-      reason: 'You can review this product once your order for it has been delivered'
-    };
-  }
-
-  return { allowed: true };
+  return evaluateProductReviewPolicy({ hasDeliveredOrder: Boolean(received) });
 };
 
 // WHERE USED: GET /api/reviews — /admin/reviews moderation list.
@@ -177,8 +166,8 @@ export const checkCanReview = catchAsync(async (req, res) => {
 });
 
 // WHERE USED: POST /api/reviews — review form submit on /product/:id.
-// HOW USED: loads the product, runs the shared reviewability rules (403/409
-// on failure), creates the verified-purchase review, then resyncs ratings.
+// HOW USED: loads the product, requires a signed-in non-owner who has not
+// reviewed it already, then resyncs product and artisan ratings.
 export const createReview = catchAsync(async (req, res) => {
   const { product: productId, rating, title, comment, images } = req.body;
 
@@ -204,7 +193,7 @@ export const createReview = catchAsync(async (req, res) => {
       title,
       comment,
       images,
-      isVerifiedPurchase: true
+      isVerifiedPurchase: result.isVerifiedPurchase
     });
   } catch (err) {
     if (err?.code === 11000) {

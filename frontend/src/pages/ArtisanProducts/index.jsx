@@ -6,13 +6,13 @@ import { toast, errMsg } from '../../components/Toast';
 import { productService } from '../../services/productService';
 import { inr } from '../../utils/format';
 import ProductImage from '../../components/product/ProductImage';
+import useProductCategories from '../../hooks/useProductCategories';
+import { categoryLabel } from '../../constants/categories';
 
 // WHERE USED: /artisan/products — protected artisan catalogue route in App.jsx.
 // HOW USED: paginated/searchable table of the artisan's own products via
 // productService.getMine(); inline forms and buttons create, edit, restock,
 // activate/deactivate and delete listings inside ArtisanShell.
-
-const CATEGORIES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other'];
 
 const emptyForm = {
   name: '',
@@ -25,12 +25,12 @@ const emptyForm = {
 };
 
 // Client-side validation that mirrors the backend product validators.
-const validateForm = (form) => {
+const validateForm = (form, categories) => {
   if (form.name.trim().length < 2) return 'Name must be at least 2 characters';
   if (!form.description.trim()) return 'Description is required';
   const price = Number(form.price);
   if (!Number.isFinite(price) || price <= 0) return 'Price must be greater than 0';
-  if (!CATEGORIES.includes(form.category)) return 'Please pick a category';
+  if (!categories.some((category) => category.name === form.category)) return 'Please pick a category';
   if (!form.craftType.trim()) return 'Craft type is required';
   const stock = Number(form.stock);
   if (!Number.isInteger(stock) || stock < 0) return 'Stock must be a whole number of 0 or more';
@@ -61,6 +61,7 @@ function ArtisanProducts() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const { categories, loading: categoriesLoading } = useProductCategories();
 
   const [stockDraft, setStockDraft] = useState({});
 
@@ -95,7 +96,7 @@ function ArtisanProducts() {
   }, [load]);
 
   const openAdd = () => {
-    setForm(emptyForm);
+    setForm({ ...emptyForm, category: categories[0]?.name || '' });
     setShowForm(true);
   };
 
@@ -108,7 +109,7 @@ function ArtisanProducts() {
   // the edit page for photos/details (falls back to reloading the list).
   const save = async (e) => {
     e.preventDefault();
-    const problem = validateForm(form);
+    const problem = validateForm(form, categories);
     if (problem) {
       toast.error(problem);
       return;
@@ -269,12 +270,16 @@ function ArtisanProducts() {
           <label className="text-sm text-ink-soft">
             Category *
             <select
+              required
               value={form.category}
               onChange={(e) => setForm({ ...form, category: e.target.value })}
               className="mt-1 w-full rounded-sm border border-ink/15 px-3 py-2 text-sm text-ink focus:border-terracotta focus:outline-none"
             >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
+              <option value="" disabled>
+                {categoriesLoading ? 'Loading categories...' : 'Select category'}
+              </option>
+              {categories.map((category) => (
+                <option key={category._id} value={category.name}>{categoryLabel(category.name)}</option>
               ))}
             </select>
           </label>
@@ -316,7 +321,7 @@ function ArtisanProducts() {
           <div className="flex gap-3 md:col-span-2">
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || categoriesLoading}
               className="rounded-sm bg-terracotta px-4 py-2 text-sm font-semibold text-white transition hover:bg-terracotta-dark disabled:opacity-50"
             >
               {saving ? 'Saving...' : 'Create Product'}

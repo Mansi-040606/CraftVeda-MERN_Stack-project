@@ -120,12 +120,12 @@ function ReviewsSection({ productId }) {
               Customer reviews
             </h2>
             <p className="mt-2 max-w-md text-sm leading-6 text-ink-faint">
-              Honest experiences from shoppers who have welcomed this handmade piece into their
-              homes.
+              Honest feedback from our community. You can review this product without a purchase;
+              delivered orders are marked as verified.
             </p>
             <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-ink-soft shadow-sm">
               <span className="text-moss" aria-hidden="true">✓</span>
-              Reviews are from verified purchases
+              Verified purchase badge shown when applicable
             </p>
           </div>
 
@@ -203,9 +203,9 @@ function ReviewsSection({ productId }) {
         {!isAuthenticated && (
           <div className="flex flex-col gap-3 rounded-2xl border border-terracotta/15 bg-terracotta-soft/50 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div>
-              <p className="font-semibold text-ink">Purchased this piece?</p>
+              <p className="font-semibold text-ink">Have thoughts about this piece?</p>
               <p className="mt-1 text-sm text-ink-soft">
-                Sign in to leave a review after your order has been delivered.
+                Sign in to share your review. A purchase is not required.
               </p>
             </div>
             <Link
@@ -267,7 +267,7 @@ function ReviewsSection({ productId }) {
               <span className="text-3xl text-saffron-dark" aria-hidden="true">✦</span>
               <p className="mt-2 font-semibold text-ink">The first story is yours to tell</p>
               <p className="mt-1 text-sm text-ink-faint">
-                Once a verified order is delivered, you can share your experience here.
+                Sign in to share your experience. Delivered purchases receive a verified badge.
               </p>
             </div>
           )}

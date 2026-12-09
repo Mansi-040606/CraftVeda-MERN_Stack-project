@@ -3,11 +3,11 @@ import adminApi from '../../services/adminApi';
 import { toast, errMsg } from '../../components/Toast';
 import { AdminShell, Loading, ErrorState, EmptyState, Pager } from '../../components/admin/AdminShell';
 
-const ROLES = ['CUSTOMER', 'ARTISAN', 'ADMIN'];
-const STATUSES = ['ACTIVE', 'PENDING', 'BLOCKED'];
+const ROLES = ['CUSTOMER', 'ARTISAN'];
+const STATUSES = ['ACTIVE', 'BLOCKED'];
 
 // WHERE USED: /admin/users — user management table (App.jsx).
-// HOW USED: AdminShell user list with search/role filter; adminApi.users() to load, updateUser() for role/status changes, deleteUser() to remove.
+// HOW USED: AdminShell user list with search/role filter; adminApi.users() to load and updateUser() for role/status changes.
 function AdminUsers() {
   const [users, setUsers] = useState([]);
   const [total, setTotal] = useState(0);
@@ -18,7 +18,6 @@ function AdminUsers() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
-
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -60,17 +59,27 @@ function AdminUsers() {
   };
 
   // WHERE USED: Delete button in each user table row.
-  // HOW USED: confirm() then DELETE the user and reload.
+  // HOW USED: removing an artisan demotes their account; other users are deleted.
   const remove = async (user) => {
-    if (!window.confirm(`Delete ${user.email}? This cannot be undone.`)) return;
+    const isArtisan = user.role === 'ARTISAN';
+    const message = isArtisan
+      ? `Remove ${user.name} from the artisan directory? Their account and profile history will be kept as a customer.`
+      : `Delete ${user.email}? This cannot be undone.`;
+    if (!window.confirm(message)) return;
+
     setBusyId(user._id);
     try {
-      // QUERY: main — permanently delete a user account.
-      await adminApi.deleteUser(user._id);
-      toast.success('User deleted');
+      if (isArtisan) {
+        await adminApi.updateUser(user._id, { role: 'CUSTOMER' });
+        toast.success('Artisan removed; account retained as a customer');
+      } else {
+        // QUERY: main — permanently delete a non-artisan user account.
+        await adminApi.deleteUser(user._id);
+        toast.success('User deleted');
+      }
       load();
     } catch (err) {
-      toast.error(errMsg(err, 'Failed to delete user'));
+      toast.error(errMsg(err, isArtisan ? 'Failed to remove artisan' : 'Failed to delete user'));
     } finally {
       setBusyId(null);
     }
@@ -132,16 +141,20 @@ function AdminUsers() {
                   <td className="p-3 font-medium text-ink">{user.name}</td>
                   <td className="p-3 text-terracotta-dark">{user.email}</td>
                   <td className="p-3">
-                    <select
-                      value={user.role}
-                      disabled={busyId === user._id}
-                      onChange={(e) => update(user._id, { role: e.target.value })}
-                      className="border border-ink/10 rounded px-2 py-1"
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>{r}</option>
-                      ))}
-                    </select>
+                    {user.role === 'ADMIN' ? (
+                      <span>{user.role}</span>
+                    ) : (
+                      <select
+                        value={user.role}
+                        disabled={busyId === user._id}
+                        onChange={(e) => update(user._id, { role: e.target.value })}
+                        className="border border-ink/10 rounded px-2 py-1"
+                      >
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>{r}</option>
+                        ))}
+                      </select>
+                    )}
                   </td>
                   <td className="p-3">
                     <select
@@ -150,6 +163,9 @@ function AdminUsers() {
                       onChange={(e) => update(user._id, { status: e.target.value })}
                       className="border border-ink/10 rounded px-2 py-1"
                     >
+                      {!STATUSES.includes(user.status) && (
+                        <option value={user.status} disabled>{user.status}</option>
+                      )}
                       {STATUSES.map((s) => (
                         <option key={s} value={s}>{s}</option>
                       ))}

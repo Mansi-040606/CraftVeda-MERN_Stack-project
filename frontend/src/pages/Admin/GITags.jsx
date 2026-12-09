@@ -1,25 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import adminApi from '../../services/adminApi';
 import { toast, errMsg } from '../../components/Toast';
 import { AdminShell, Loading, ErrorState, EmptyState, Pager } from '../../components/admin/AdminShell';
-
-const emptyForm = {
-  name: '',
-  type: '',
-  description: '',
-  state: '',
-  district: '',
-  region: '',
-  products: '',
-  history: '',
-  significance: '',
-  technique: '',
-  wikipediaUrl: '',
-  isActive: true,
-};
+import GITagForm from './GITagForm';
 
 // WHERE USED: /admin/gi-tags — GI tag management (App.jsx).
-// HOW USED: AdminShell searchable/paginated GI tag table with add/edit form; adminApi.giTags() to list, createGITag()/updateGITag() to save, patchGITag() to toggle active.
+// HOW USED: searchable/paginated tag list; names open detail pages and tags
+// can be added, edited, activated/deactivated, or deleted when unreferenced.
 function AdminGITags() {
   const [giTags, setGITags] = useState([]);
   const [page, setPage] = useState(1);
@@ -29,11 +17,7 @@ function AdminGITags() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
-
   const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(emptyForm);
-  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -41,7 +25,6 @@ function AdminGITags() {
     try {
       const params = { page, limit: 10 };
       if (search) params.search = search;
-      // QUERY: main — paginated GI tags with optional search.
       const res = await adminApi.giTags(params);
       setGITags(res.data.giTags || []);
       setPages(res.data.pages || 0);
@@ -59,12 +42,16 @@ function AdminGITags() {
     load();
   }, [load]);
 
-  // WHERE USED: Active/Inactive toggle button in each GI tag row.
-  // HOW USED: flip isActive via patch and reload the list.
+  const create = async (payload) => {
+    await adminApi.createGITag(payload);
+    toast.success('GI tag created');
+    setShowForm(false);
+    load();
+  };
+
   const toggle = async (giTag) => {
     setBusyId(giTag._id);
     try {
-      // QUERY: main — activate or deactivate a GI tag.
       await adminApi.patchGITag(giTag._id, { isActive: !giTag.isActive });
       toast.success(giTag.isActive ? 'GI tag deactivated' : 'GI tag activated');
       load();
@@ -75,74 +62,18 @@ function AdminGITags() {
     }
   };
 
-  const openAdd = () => {
-    setEditing(null);
-    setForm(emptyForm);
-    setShowForm(true);
-  };
-
-  const openEdit = (giTag) => {
-    setEditing(giTag);
-    setForm({
-      name: giTag.name || '',
-      type: giTag.type || '',
-      description: giTag.description || '',
-      state: giTag.location?.state || '',
-      district: giTag.location?.district || '',
-      region: giTag.location?.region || '',
-      products: (giTag.products || []).join(', '),
-      history: giTag.history || '',
-      significance: giTag.significance || '',
-      technique: giTag.technique || '',
-      wikipediaUrl: giTag.wikipediaUrl || '',
-      isActive: giTag.isActive !== false,
-    });
-    setShowForm(true);
-  };
-
-  // WHERE USED: Add/Edit GI Tag form submit.
-  // HOW USED: validate required fields, then create or update via adminApi and reload.
-  const save = async (e) => {
-    e.preventDefault();
-    if (!form.name.trim() || !form.type.trim() || !form.description.trim() || !form.state.trim()) {
-      toast.error('Name, type, description, and state are required');
-      return;
-    }
-
-    setSaving(true);
+  const remove = async (giTag) => {
+    if (!window.confirm(`Delete "${giTag.name}"?`)) return;
+    setBusyId(giTag._id);
     try {
-      const payload = {
-        name: form.name.trim(),
-        type: form.type.trim(),
-        description: form.description.trim(),
-        location: {
-          state: form.state.trim(),
-          district: form.district.trim() || undefined,
-          region: form.region.trim() || undefined,
-        },
-        products: form.products.split(',').map((p) => p.trim()).filter(Boolean),
-        history: form.history.trim() || undefined,
-        significance: form.significance.trim() || undefined,
-        technique: form.technique.trim() || undefined,
-        wikipediaUrl: form.wikipediaUrl.trim() || undefined,
-        isActive: Boolean(form.isActive),
-      };
-
-      if (editing) {
-        // QUERY: main — update an existing GI tag.
-        await adminApi.updateGITag(editing._id, payload);
-        toast.success('GI tag updated');
-      } else {
-        // QUERY: main — create a new GI tag.
-        await adminApi.createGITag(payload);
-        toast.success('GI tag created');
-      }
-      setShowForm(false);
-      load();
+      await adminApi.deleteGITag(giTag._id);
+      toast.success('GI tag deleted');
+      if (giTags.length === 1 && page > 1) setPage((current) => current - 1);
+      else load();
     } catch (err) {
-      toast.error(errMsg(err, 'Failed to save GI tag'));
+      toast.error(errMsg(err, 'Failed to delete GI tag'));
     } finally {
-      setSaving(false);
+      setBusyId(null);
     }
   };
 
@@ -151,11 +82,11 @@ function AdminGITags() {
       <div className="bg-white rounded-sm border border-ink/10 p-4 mb-4 flex flex-wrap gap-3 items-center">
         <input
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
+          onChange={(event) => {
+            setSearch(event.target.value);
             setPage(1);
           }}
-          onKeyDown={(e) => e.key === 'Enter' && load()}
+          onKeyDown={(event) => event.key === 'Enter' && load()}
           placeholder="Search name, type or state"
           className="border border-ink/10 rounded-sm px-3 py-2 text-sm flex-1 min-w-48"
         />
@@ -164,147 +95,20 @@ function AdminGITags() {
         </button>
         <span className="text-sm text-ink-soft">{total} GI tags</span>
         <button
-          onClick={openAdd}
+          onClick={() => setShowForm((visible) => !visible)}
           className="px-4 py-2 bg-terracotta text-white rounded-sm text-sm font-medium hover:bg-terracotta-dark transition"
         >
-          Add GI Tag
+          {showForm ? 'Close Form' : 'Add GI Tag'}
         </button>
       </div>
 
       {showForm && (
-        <form onSubmit={save} className="bg-white rounded-sm border border-ink/10 p-6 mb-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <h2 className="font-bold text-ink md:col-span-2">
-            {editing ? 'Edit GI Tag' : 'Add GI Tag'}
-          </h2>
-
-          <label className="text-sm text-ink-soft">
-            Name *
-            <input
-              required
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="e.g. Banarasi Brocades and Sarees"
-              className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink"
-            />
-          </label>
-
-          <label className="text-sm text-ink-soft">
-            Craft Type *
-            <input
-              required
-              value={form.type}
-              onChange={(e) => setForm({ ...form, type: e.target.value })}
-              placeholder="e.g. Textiles"
-              className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink"
-            />
-          </label>
-
-          <label className="text-sm text-ink-soft">
-            State *
-            <input
-              required
-              value={form.state}
-              onChange={(e) => setForm({ ...form, state: e.target.value })}
-              placeholder="e.g. Uttar Pradesh"
-              className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink"
-            />
-          </label>
-
-          <label className="text-sm text-ink-soft">
-            District / Region
-            <div className="flex gap-2 mt-1">
-              <input
-                value={form.district}
-                onChange={(e) => setForm({ ...form, district: e.target.value })}
-                placeholder="District"
-                className="w-1/2 border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink"
-              />
-              <input
-                value={form.region}
-                onChange={(e) => setForm({ ...form, region: e.target.value })}
-                placeholder="Region"
-                className="w-1/2 border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink"
-              />
-            </div>
-          </label>
-
-          <label className="text-sm text-ink-soft md:col-span-2">
-            Description *
-            <textarea
-              required
-              rows={3}
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink"
-            />
-          </label>
-
-          <label className="text-sm text-ink-soft">
-            Associated Products (comma separated)
-            <input
-              value={form.products}
-              onChange={(e) => setForm({ ...form, products: e.target.value })}
-              placeholder="Silk sarees, brocade fabrics"
-              className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink"
-            />
-          </label>
-
-          <label className="text-sm text-ink-soft">
-            Wikipedia URL
-            <input
-              value={form.wikipediaUrl}
-              onChange={(e) => setForm({ ...form, wikipediaUrl: e.target.value })}
-              placeholder="https://en.wikipedia.org/..."
-              className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink"
-            />
-          </label>
-
-          <label className="text-sm text-ink-soft">
-            History
-            <textarea
-              rows={2}
-              value={form.history}
-              onChange={(e) => setForm({ ...form, history: e.target.value })}
-              className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink"
-            />
-          </label>
-
-          <label className="text-sm text-ink-soft">
-            Technique &amp; Significance
-            <textarea
-              rows={2}
-              value={form.technique}
-              onChange={(e) => setForm({ ...form, technique: e.target.value })}
-              className="mt-1 w-full border border-ink/10 rounded-sm px-3 py-2 text-sm text-ink"
-            />
-          </label>
-
-          <label className="flex items-center gap-2 text-sm text-ink md:col-span-2">
-            <input
-              type="checkbox"
-              checked={form.isActive}
-              onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-            />
-            Active in GI Tag directory
-          </label>
-
-          <div className="md:col-span-2 flex gap-3">
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2 bg-terracotta text-white rounded-sm text-sm font-medium disabled:opacity-50"
-            >
-              {saving ? 'Saving…' : editing ? 'Save Changes' : 'Create GI Tag'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="px-5 py-2 bg-parchment text-ink-soft rounded-sm text-sm"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+        <div className="mb-4">
+          <GITagForm
+            onSubmit={create}
+            onCancel={() => setShowForm(false)}
+          />
+        </div>
       )}
 
       {loading && <Loading />}
@@ -327,12 +131,20 @@ function AdminGITags() {
             <tbody>
               {giTags.map((giTag) => (
                 <tr key={giTag._id} className="border-b border-ink/5">
-                  <td className="p-3 font-medium text-ink">{giTag.name}</td>
+                  <td className="p-3 font-medium">
+                    <Link
+                      to={`/admin/gi-tags/${giTag._id}`}
+                      className="text-terracotta-dark hover:underline"
+                    >
+                      {giTag.name}
+                    </Link>
+                  </td>
                   <td className="p-3 text-terracotta-dark">{giTag.type}</td>
                   <td className="p-3 text-terracotta-dark">{giTag.location?.state}</td>
                   <td className="p-3 text-terracotta-dark">{(giTag.products || []).length}</td>
                   <td className="p-3">
                     <button
+                      type="button"
                       onClick={() => toggle(giTag)}
                       disabled={busyId === giTag._id}
                       className={`px-2 py-1 rounded text-xs disabled:opacity-40 ${giTag.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'}`}
@@ -341,12 +153,22 @@ function AdminGITags() {
                     </button>
                   </td>
                   <td className="p-3">
-                    <button
-                      onClick={() => openEdit(giTag)}
-                      className="text-terracotta-dark hover:underline"
-                    >
-                      Edit
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <Link
+                        to={`/admin/gi-tags/${giTag._id}/edit`}
+                        className="text-terracotta-dark hover:underline"
+                      >
+                        Edit
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => remove(giTag)}
+                        disabled={busyId === giTag._id}
+                        className="text-red-600 hover:underline disabled:opacity-40"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

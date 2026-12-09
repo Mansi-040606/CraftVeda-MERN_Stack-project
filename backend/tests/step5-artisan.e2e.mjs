@@ -171,7 +171,7 @@ async function seed() {
     { name: 'E2E Handloom Saree', description: 'A test saree', price: 500, category: 'textiles', craftType: 'Handloom', stock: 10, artisan: a1._id },
     { name: 'E2E Cotton Dupatta', description: 'A test dupatta', price: 300, category: 'textiles', craftType: 'Handloom', stock: 2, artisan: a1._id },
     { name: 'E2E Wool Scarf', description: 'A test scarf', price: 200, category: 'textiles', craftType: 'Handloom', stock: 0, isActive: false, artisan: a1._id },
-    { name: 'E2E Clay Pot', description: 'A test pot', price: 999, category: 'pottery', craftType: 'Terracotta', stock: 5, artisan: a2._id }
+    { name: 'E2E Clay Pot', description: 'A test pot', price: 999, category: 'pottery', craftType: 'Terracotta', stock: 5, artisan: a2._id, images: ['https://images.example.test/clay-pot.webp'] }
   ]);
 
   const addr = { street: '1 Test Lane', city: 'Testville', state: 'Rajasthan', pincode: '123456' };
@@ -209,6 +209,8 @@ async function seed() {
   return {
     ids: {
       a1: a1._id.toString(),
+      artisan2User: artisan2User._id.toString(),
+      adminUser: adminUser._id.toString(),
       p1: p1._id.toString(),
       p2: p2._id.toString(),
       p3: p3._id.toString(),
@@ -244,6 +246,40 @@ async function runTests(seedData) {
   await check('health endpoint responds', async () => {
     const { status, json } = await req('GET', '/health');
     assert(status === 200 && json.status === 'ok', `got ${status}`);
+  });
+
+  await check('admin user controls reject email, admin-role and pending-status edits', async () => {
+    const email = await req('PUT', `/admin/users/${ids.artisan2User}`, {
+      token: tAdmin,
+      body: { email: 'changed@e2e.test' }
+    });
+    assert(email.status === 400, `email edit got ${email.status}`);
+
+    const invalidRole = await req('PUT', `/admin/users/${ids.artisan2User}`, {
+      token: tAdmin,
+      body: { role: 'ADMIN' }
+    });
+    assert(invalidRole.status === 400, `admin role option got ${invalidRole.status}`);
+
+    const adminRole = await req('PUT', `/admin/users/${ids.adminUser}`, {
+      token: tAdmin,
+      body: { role: 'CUSTOMER' }
+    });
+    assert(adminRole.status === 403, `admin account role edit got ${adminRole.status}`);
+
+    const pending = await req('PUT', `/admin/users/${ids.artisan2User}`, {
+      token: tAdmin,
+      body: { status: 'PENDING' }
+    });
+    assert(pending.status === 400, `pending status option got ${pending.status}`);
+  });
+
+  await check('admin orders include product images for every order item', async () => {
+    const { status, json } = await req('GET', '/admin/orders?limit=20', { token: tAdmin });
+    assert(status === 200, `got ${status}`);
+    const mixedOrder = json.orders.find((order) => String(order._id) === ids.o1);
+    const clayPot = mixedOrder?.items.find((item) => String(item.product?._id) === ids.p4);
+    assert(clayPot?.product?.images?.[0] === 'https://images.example.test/clay-pot.webp', 'product thumbnail image missing');
   });
 
   // ---- GET /artisans/me/stats ----
@@ -426,6 +462,31 @@ async function runTests(seedData) {
     const { status, json } = await req('GET', '/orders', { token: tArtisan1 });
     assert(status === 200, `got ${status}`);
     assert(json.total === 0, `total=${json.total}`);
+  });
+
+  await check('admin removing artisan hides profile but retains account and activity', async () => {
+    const before = await req('GET', '/artisans');
+    assert(before.status === 200 && before.json.total === 2, `before total=${before.json?.total}`);
+
+    const demoted = await req('PUT', `/admin/users/${ids.artisan2User}`, {
+      token: tAdmin,
+      body: { role: 'CUSTOMER' }
+    });
+    assert(demoted.status === 200 && demoted.json.user.role === 'CUSTOMER', `demotion got ${demoted.status}`);
+
+    const after = await req('GET', '/artisans');
+    assert(after.status === 200 && after.json.total === 1, `after total=${after.json?.total}`);
+    assert(!after.json.artisans.some((artisan) => String(artisan._id) === ids.a2), 'demoted profile remains listed');
+
+    const profile = await req('GET', `/artisans/${ids.a2}`);
+    assert(profile.status === 404, `demoted profile detail got ${profile.status}`);
+
+    const { default: User } = await import('../src/models/User.js');
+    const { default: Artisan } = await import('../src/models/Artisan.js');
+    const { default: Product } = await import('../src/models/Product.js');
+    assert(await User.exists({ _id: ids.artisan2User, role: 'CUSTOMER' }), 'customer account was not retained');
+    assert(await Artisan.exists({ _id: ids.a2, user: ids.artisan2User }), 'artisan profile history was deleted');
+    assert(await Product.exists({ artisan: ids.a2 }), 'artisan products were deleted');
   });
 }
 

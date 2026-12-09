@@ -13,11 +13,7 @@ const productSchema = new mongoose.Schema({
   description: { type: String, required: true },
   price: { type: Number, required: true, min: 0 },
   images: [{ type: String }],
-  category: { 
-    type: String, 
-    required: true,
-    enum: ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other']
-  },
+  category: { type: String, required: true, trim: true },
   craftType: { type: String, required: true },
   material: { type: String },
   dimensions: {

@@ -6,14 +6,14 @@ import { toast, errMsg } from '../../components/Toast';
 import { productService } from '../../services/productService';
 import { giTagService } from '../../services/giTagService';
 import ImageManager from '../../components/product/ImageManager';
+import useProductCategories from '../../hooks/useProductCategories';
+import { categoryLabel } from '../../constants/categories';
 
 // WHERE USED: /artisan/products/:id/edit — protected create/edit product route in App.jsx.
 // HOW USED: loads one owned product via productService.getMineById(id) into a
 // form (toForm), saves via productService.update/uploadImages/patch/duplicate/
 // delete, fills the GI-tag select from giTagService.getAll(), guards unsaved
 // changes, and renders a listing-quality checklist inside ArtisanShell.
-
-const CATEGORIES = ['textiles', 'pottery', 'jewelry', 'woodwork', 'metalwork', 'painting', 'sculpture', 'embroidery', 'other'];
 
 const inputCls =
   'mt-1 w-full rounded-sm border border-ink/15 px-3 py-2 text-sm text-ink focus:border-terracotta focus:outline-none';
@@ -75,12 +75,12 @@ const toForm = (product) => ({
 
 // Mirrors the backend product validators, plus a few "is this listing good?"
 // rules used by the quality checklist.
-const validateForm = (form) => {
+const validateForm = (form, categories) => {
   if (form.name.trim().length < 2) return 'Name must be at least 2 characters';
   if (!form.description.trim()) return 'Description is required';
   const price = Number(form.price);
   if (!Number.isFinite(price) || price <= 0) return 'Price must be greater than 0';
-  if (!CATEGORIES.includes(form.category)) return 'Please pick a category';
+  if (!categories.some((category) => category.name === form.category)) return 'Please pick a category';
   if (!form.craftType.trim()) return 'Craft type is required';
   const stock = Number(form.stock);
   if (!Number.isInteger(stock) || stock < 0) return 'Stock must be a whole number of 0 or more';
@@ -117,13 +117,13 @@ const buildPayload = (form) => ({
     : [],
 });
 
-const loadChecks = (form, imageCount) => [
+const loadChecks = (form, imageCount, categories) => [
   { label: 'Name added', ok: form.name.trim().length >= 2 },
   { label: 'Description of at least 60 characters', ok: form.description.trim().length >= 60 },
   { label: 'Price above ₹0', ok: Number(form.price) > 0 },
   {
     label: 'Category and craft type chosen',
-    ok: CATEGORIES.includes(form.category) && form.craftType.trim().length > 0,
+    ok: categories.some((category) => category.name === form.category) && form.craftType.trim().length > 0,
   },
   { label: 'At least one photo', ok: imageCount > 0 },
   { label: 'Stock of 1 or more', ok: Number(form.stock) >= 1 },
@@ -152,6 +152,7 @@ function ArtisanProductEdit() {
   const [saving, setSaving] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [giTags, setGiTags] = useState([]);
+  const { categories, loading: categoriesLoading } = useProductCategories();
 
   // WHERE USED: on mount and whenever :id changes (after duplicate navigation).
   // HOW USED: loads the artisan's own product, maps it into form state and
@@ -262,7 +263,7 @@ function ArtisanProductEdit() {
   const save = async (event) => {
     event?.preventDefault();
     if (!form) return;
-    const problem = validateForm(form);
+    const problem = validateForm(form, categories);
     if (problem) {
       toast.error(problem);
       return;
@@ -372,7 +373,7 @@ function ArtisanProductEdit() {
       <button type="button" onClick={remove} disabled={!product || actionBusy} className={dangerBtn}>
         Delete
       </button>
-      <button type="button" onClick={save} disabled={!dirty || saving} className={primaryBtn}>
+      <button type="button" onClick={save} disabled={!dirty || saving || categoriesLoading} className={primaryBtn}>
         {saving ? 'Saving…' : 'Save Changes'}
       </button>
     </div>
@@ -401,7 +402,7 @@ function ArtisanProductEdit() {
     );
   }
 
-  const checks = loadChecks(form, images.length);
+  const checks = loadChecks(form, images.length, categories);
   const done = checks.filter((check) => check.ok).length;
   const allGood = done === checks.length;
 
@@ -470,13 +471,17 @@ function ArtisanProductEdit() {
                 <label className={labelCls}>
                   Category *
                   <select
+                    required
                     value={form.category}
                     onChange={(e) => set({ category: e.target.value })}
                     className={inputCls}
                   >
-                    {CATEGORIES.map((category) => (
-                      <option key={category} value={category}>
-                        {category}
+                    <option value="" disabled>
+                      {categoriesLoading ? 'Loading categories...' : 'Select category'}
+                    </option>
+                    {categories.map((category) => (
+                      <option key={category._id} value={category.name}>
+                        {categoryLabel(category.name)}
                       </option>
                     ))}
                   </select>
@@ -719,7 +724,7 @@ function ArtisanProductEdit() {
             </section>
 
             <div className="flex flex-wrap gap-3">
-              <button type="submit" disabled={!dirty || saving} className={primaryBtn}>
+              <button type="submit" disabled={!dirty || saving || categoriesLoading} className={primaryBtn}>
                 {saving ? 'Saving…' : 'Save Changes'}
               </button>
               <Link to="/artisan/products" className={secondaryBtn}>

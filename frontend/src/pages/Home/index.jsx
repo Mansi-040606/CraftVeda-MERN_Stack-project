@@ -245,7 +245,7 @@ function Home() {
   // HOW USED: builds stat cards from the totals returned by load(); each links
   // to /artisans, /products or /workshops and is skipped when its fetch failed.
   const statCards = [
-    { key: 'artisans', value: stats.artisans, label: 'Verified artisans', to: '/artisans' },
+    { key: 'artisans', value: stats.artisans, label: 'Artisans', to: '/artisans' },
     { key: 'products', value: stats.products, label: 'Handmade products', to: '/products' },
     { key: 'workshops', value: stats.workshops, label: 'Live workshops', to: '/workshops' },
   ].filter((stat) => stat.value !== null && stat.value !== undefined);

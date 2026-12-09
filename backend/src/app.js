@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import authRoutes from './routes/auth.js';
 import productRoutes from './routes/products.js';
+import productCategoryRoutes from './routes/productCategories.js';
 import artisanRoutes from './routes/artisans.js';
 import artisanApplicationRoutes from './routes/artisanApplications.js';
 import workshopRoutes from './routes/workshops.js';
@@ -86,6 +87,7 @@ app.use(
 // WHERE USED: mounts every API router — all client pages call these /api paths.
 // HOW USED: express Router modules; auth/validators run inside each route file.
 app.use('/api/auth', authRoutes);
+app.use('/api/product-categories', productCategoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/artisans', artisanRoutes);
 app.use('/api/artisan-applications', artisanApplicationRoutes);

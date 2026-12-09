@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { productService } from '../../services/productService';
 import ProductCard, { ProductCardSkeleton } from '../../components/product/ProductCard';
-import { CATEGORIES } from '../../constants/categories';
+import useProductCategories from '../../hooks/useProductCategories';
+import { categoryLabel } from '../../constants/categories';
 import { errMsg } from '../../components/Toast';
 
 const SORT_OPTIONS = [
@@ -26,6 +27,7 @@ function Products() {
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
+  const { categories } = useProductCategories();
 
   // Filters — `search` is debounced into `appliedSearch`,
   // price inputs are applied with the Apply button / Enter.
@@ -128,17 +130,17 @@ function Products() {
               <div className="mb-6">
                 <h3 className="text-sm font-medium text-ink-soft mb-2">Category</h3>
                 <div className="space-y-1">
-                  {CATEGORIES.map((cat) => (
+                  {categories.map((cat) => (
                     <button
-                      key={cat.value}
-                      onClick={() => setCategory(category === cat.value ? '' : cat.value)}
+                      key={cat._id}
+                      onClick={() => setCategory(category === cat.name ? '' : cat.name)}
                       className={`block w-full text-left text-sm py-1 px-2 rounded transition ${
-                        category === cat.value
+                        category === cat.name
                           ? 'bg-terracotta text-white'
                           : 'text-terracotta-dark hover:bg-parchment'
                       }`}
                     >
-                      {cat.label}
+                      {categoryLabel(cat.name)}
                     </button>
                   ))}
                 </div>
