@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { authService } from '../../services/authService';
@@ -61,19 +61,33 @@ function Header() {
 
   const menuLink = 'block px-4 py-2 text-sm text-ink-soft transition hover:bg-parchment hover:text-ink';
 
+  // WHERE USED: the artisan studio routes (NOT the public /artisan/:id profile).
+  // HOW USED: widens the header to match the ArtisanShell stage and hides the
+  // logo block so only the sidebar badge carries the brand mark.
+  const { pathname } = useLocation();
+  const isArtisanSpace = /^\/artisan\/(dashboard|products|orders|workshops|profile)/.test(pathname);
+
   return (
     <header className="sticky top-0 z-50 border-b border-ink/10 bg-cream/95 backdrop-blur">
-      <div className="mx-auto max-w-7xl px-4">
+      <div
+        className={
+          isArtisanSpace
+            ? 'mx-auto w-full max-w-[2016px] px-4 sm:px-6 lg:pl-[18rem] lg:pr-8'
+            : 'mx-auto max-w-7xl px-4'
+        }
+      >
         <div className="flex h-16 items-center justify-between gap-4">
-          <Link to="/" className="flex shrink-0 items-center gap-2">
-            <LogoMark className="h-9 w-9" decorative />
-            <span className="flex flex-col leading-none">
-              <Wordmark className="text-xl" />
-              <span className="text-[9px] font-semibold uppercase tracking-[0.28em] text-ink-faint">
-                Heritage crafts
+          {!isArtisanSpace && (
+            <Link to="/" className="flex shrink-0 items-center gap-2">
+              <LogoMark className="h-9 w-9" decorative />
+              <span className="flex flex-col leading-none">
+                <Wordmark className="text-xl" />
+                <span className="text-[9px] font-semibold uppercase tracking-[0.28em] text-ink-faint">
+                  Heritage crafts
+                </span>
               </span>
-            </span>
-          </Link>
+            </Link>
+          )}
 
           <nav className="hidden items-center gap-5 lg:flex">
             <Link to="/products" className={navLink}>Products</Link>
@@ -84,7 +98,7 @@ function Header() {
             <Link to="/donate" className={navLink}>Donate</Link>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-3">
             <Link
               to="/wishlist"
               aria-label="Wishlist"

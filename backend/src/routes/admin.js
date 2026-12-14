@@ -89,6 +89,34 @@ router.get('/artisans', protect, adminOnly, catchAsync(async (req, res) => {
   res.json({ success: true, artisans });
 }));
 
+// WHERE USED: PATCH /api/admin/artisans/:id/verify — Verify/Unverify button on
+// the APPROVED cards of /admin/applications.
+// HOW USED: protect + adminOnly; flips Artisan.isVerified, which drives the
+// artisan dashboard badge ("Verified artisan" vs "Verification pending").
+router.patch('/artisans/:id/verify', protect, adminOnly, [
+  body('isVerified')
+    .isBoolean()
+    .withMessage('isVerified must be a boolean')
+    .toBoolean()
+], validate, catchAsync(async (req, res) => {
+  // QUERY: main — load the artisan profile whose badge state is being changed.
+  const artisan = await Artisan.findById(req.params.id);
+  if (!artisan) {
+    throw new ApiError(404, 'Artisan profile not found');
+  }
+
+  artisan.isVerified = req.body.isVerified;
+
+  // QUERY: main — persist the new verification flag.
+  await artisan.save();
+
+  res.json({
+    success: true,
+    message: artisan.isVerified ? 'Artisan verified' : 'Artisan verification removed',
+    artisan: { _id: artisan._id, businessName: artisan.businessName, isVerified: artisan.isVerified }
+  });
+}));
+
 // WHERE USED: GET /api/admin/users — /admin/users table (search, role filter, paging).
 // HOW USED: protect + adminOnly; role/search from query string; password excluded.
 router.get('/users', protect, adminOnly, catchAsync(async (req, res) => {

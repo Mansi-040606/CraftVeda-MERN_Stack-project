@@ -8,9 +8,12 @@ import './Applications.css';
 const STATUSES = ['', 'PENDING', 'APPROVED', 'REJECTED'];
 
 // WHERE USED: /admin/applications and /admin/artisans — artisan application review (App.jsx).
-// HOW USED: AdminShell application cards filtered by status; adminApi.applications() to load, approveApplication()/rejectApplication() to decide.
+// HOW USED: AdminShell application cards filtered by status; adminApi.applications() to load,
+// approveApplication()/rejectApplication() to decide, and setArtisanVerified() to flip the
+// verification flag that drives the artisan dashboard badge.
 function AdminApplications() {
   const [applications, setApplications] = useState([]);
+  const [artisansByUser, setArtisansByUser] = useState({});
   const [status, setStatus] = useState('PENDING');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -22,9 +25,22 @@ function AdminApplications() {
     setError(null);
     try {
       const params = status ? { status } : {};
-      // QUERY: main — list artisan applications, optional status filter.
-      const res = await adminApi.applications(params);
-      setApplications(res.data.applications || []);
+      // QUERY: main — list artisan applications (optional status filter); the
+      // artisan profile list is best-effort so a failure there never hides the queue.
+      const [appsRes, artisansRes] = await Promise.all([
+        adminApi.applications(params),
+        adminApi.artisans().catch(() => null),
+      ]);
+      setApplications(appsRes.data.applications || []);
+
+      // Map applicant user id → artisan profile so APPROVED cards can toggle it.
+      const byUser = {};
+      for (const profile of artisansRes?.data?.artisans || []) {
+        if (profile.user?._id) {
+          byUser[profile.user._id] = { _id: profile._id, isVerified: profile.isVerified };
+        }
+      }
+      setArtisansByUser(byUser);
     } catch (err) {
       const message = errMsg(err, 'Failed to load applications');
       setError(message);
@@ -81,6 +97,27 @@ function AdminApplications() {
   };
 
   const approvalBusy = approvalTarget && busyId === approvalTarget._id;
+
+  // HOW USED: Verify / Unverify button on APPROVED cards. Flips the artisan
+  // profile flag locally so the card (and later the dashboard badge) update.
+  const toggleVerify = async (application) => {
+    const userId = application.user?._id;
+    const profile = artisansByUser[userId];
+    if (!profile) return;
+
+    const next = !profile.isVerified;
+    setBusyId(application._id);
+    try {
+      // QUERY: main — persist the new verification flag on the artisan profile.
+      await adminApi.setArtisanVerified(profile._id, next);
+      toast.success(next ? 'Artisan verified' : 'Artisan verification removed');
+      setArtisansByUser((prev) => ({ ...prev, [userId]: { ...prev[userId], isVerified: next } }));
+    } catch (err) {
+      toast.error(errMsg(err, 'Failed to update verification'));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
     <AdminShell title="Artisan Applications">
@@ -148,6 +185,32 @@ function AdminApplications() {
                         className="px-3 py-1 bg-red-600 text-white rounded text-sm disabled:opacity-40"
                       >
                         Reject
+                      </button>
+                    </div>
+                  )}
+                  {application.status === 'APPROVED' && artisansByUser[application.user?._id] && (
+                    <div className="mt-3 flex items-center justify-end gap-3">
+                      <span
+                        className={`text-xs font-semibold ${
+                          artisansByUser[application.user._id].isVerified ? 'text-green-700' : 'text-ink-faint'
+                        }`}
+                      >
+                        {artisansByUser[application.user._id].isVerified ? 'Verified' : 'Not verified'}
+                      </span>
+                      <button
+                        onClick={() => toggleVerify(application)}
+                        disabled={busyId === application._id}
+                        className={`px-3 py-1 rounded text-sm text-white disabled:opacity-40 ${
+                          artisansByUser[application.user._id].isVerified
+                            ? 'bg-ink-soft hover:bg-ink'
+                            : 'bg-green-600 hover:bg-green-700'
+                        }`}
+                      >
+                        {busyId === application._id
+                          ? 'Saving…'
+                          : artisansByUser[application.user._id].isVerified
+                            ? 'Unverify'
+                            : 'Verify'}
                       </button>
                     </div>
                   )}

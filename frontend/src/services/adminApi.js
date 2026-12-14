@@ -81,6 +81,9 @@ const adminApi = {
 
   // QUERY: main — all artisan profiles for the owner dropdown in Admin/Products.
   artisans: () => api.get('/admin/artisans'),
+  // QUERY: main — verify/unverify an artisan profile from Admin/Applications.
+  setArtisanVerified: (artisanId, isVerified) =>
+    api.patch(`/admin/artisans/${artisanId}/verify`, { isVerified }),
 };
 
 export default adminApi;

@@ -6,6 +6,7 @@ import { toast, errMsg } from '../../components/Toast';
 import { OrderStatusBadge } from '../../components/order/OrderStatus';
 import { Loading, ErrorState, EmptyState } from '../../components/admin/AdminShell';
 import ArtisanShell from '../../components/artisan/ArtisanShell';
+import { Mandala, Paisley, FloralSprig } from '../../components/artisan/HeritageDecor';
 import ProductImage from '../../components/product/ProductImage';
 import { inr } from '../../utils/format';
 
@@ -27,6 +28,20 @@ const quickActions = [
   { label: 'View orders', detail: 'See what customers bought', icon: '↗', to: '/artisan/orders' },
   { label: 'Host a workshop', detail: 'Share your craft in person', icon: '✳', to: '/artisan/workshops' },
   { label: 'Edit your profile', detail: 'Tell your artisan story', icon: '✎', to: '/artisan/profile' },
+];
+
+// WHERE USED: stat cards and shortcut tiles below.
+// HOW USED: rotating heritage tints so neighbouring cards never share a colour.
+// Soft heritage tints cycled across the stat cards; `bg` paints the card and
+// `text` colours the white icon chip and the card's mandala watermark.
+const cardTints = [
+  { bg: 'bg-moss-soft', text: 'text-moss' },
+  { bg: 'bg-saffron-soft', text: 'text-saffron-dark' },
+  { bg: 'bg-terracotta-soft', text: 'text-terracotta-dark' },
+  { bg: 'bg-indigo-soft', text: 'text-indigo' },
+  { bg: 'bg-gold-soft', text: 'text-gold-dark' },
+  { bg: 'bg-clay-red-soft', text: 'text-clay-red' },
+  { bg: 'bg-forest-soft', text: 'text-forest' },
 ];
 
 const ArtisanDashboard = () => {
@@ -71,6 +86,7 @@ const ArtisanDashboard = () => {
           value: stats.averageRating > 0 ? `${Number(stats.averageRating).toFixed(1)} / 5` : 'New',
           icon: '★',
           note: `${stats.reviewCount} customer reviews`,
+          wide: true,
         },
       ]
     : [];
@@ -80,8 +96,10 @@ const ArtisanDashboard = () => {
       title="Artisan studio"
       actions={
         <span
-          className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${
-            stats?.isVerified ? 'bg-moss-soft text-moss' : 'bg-saffron-soft text-saffron-dark'
+          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+            stats?.isVerified
+              ? 'border-moss/30 bg-moss-soft text-moss'
+              : 'border-saffron/40 bg-saffron-soft text-saffron-dark'
           }`}
         >
           <span className="h-2 w-2 rounded-full bg-current" aria-hidden="true" />
@@ -89,7 +107,7 @@ const ArtisanDashboard = () => {
         </span>
       }
     >
-      <section className="relative isolate mb-7 min-h-[300px] overflow-hidden rounded-2xl bg-ink shadow-xl shadow-ink/10 sm:min-h-[330px]">
+      <section className="ornament-frame relative isolate mb-7 min-h-[300px] overflow-hidden rounded-2xl border border-gold/40 bg-ink shadow-xl shadow-ink/10 sm:min-h-[330px]">
         <img
           src="/images/workshops/block-printing.jpg"
           alt="An artisan carefully block-printing a textile"
@@ -97,10 +115,16 @@ const ArtisanDashboard = () => {
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#24150f] via-[#24150f]/90 to-[#24150f]/15" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#24150f]/55 via-transparent to-transparent" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <Paisley className="absolute -left-4 top-4 h-28 w-24 text-gold/35" />
+          <Mandala className="absolute -bottom-24 -right-16 h-64 w-64 text-gold/20" />
+        </div>
         <div className="relative flex min-h-[300px] items-end px-6 py-7 sm:min-h-[330px] sm:items-center sm:px-10 sm:py-10">
           <div className="max-w-2xl">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-saffron">
+            <p className="mb-3 flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.24em] text-saffron">
+              <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rotate-45 bg-gold" />
               Your craft, your business
+              <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rotate-45 bg-gold" />
             </p>
             <h2 className="max-w-xl text-3xl font-semibold leading-tight text-white sm:text-4xl lg:text-5xl">
               Welcome back, {user?.name?.split(' ')[0] || 'artisan'}.
@@ -124,7 +148,7 @@ const ArtisanDashboard = () => {
             </div>
           </div>
         </div>
-        <span className="absolute right-6 top-6 hidden rounded-full border border-white/20 bg-ink/35 px-4 py-2 text-xs font-medium text-white backdrop-blur sm:inline-flex">
+        <span className="absolute right-6 top-6 hidden rounded-full border border-gold/40 bg-ink/40 px-4 py-2 text-xs font-medium text-white backdrop-blur sm:inline-flex">
           CraftVeda artisan space
         </span>
       </section>
@@ -149,14 +173,13 @@ const ArtisanDashboard = () => {
         <>
           <section aria-label="Shop performance" className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
             {cards.map((stat, index) => {
+              const tint = cardTints[index % cardTints.length];
               const content = (
                 <>
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-sm font-medium text-ink-soft">{stat.label}</span>
                     <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
-                        index % 2 === 0 ? 'bg-terracotta-soft text-terracotta-dark' : 'bg-saffron-soft text-saffron-dark'
-                      }`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-sm font-semibold shadow-sm ${tint.text}`}
                       aria-hidden="true"
                     >
                       {stat.icon}
@@ -169,33 +192,42 @@ const ArtisanDashboard = () => {
                 </>
               );
 
+              const frame = `heritage-panel group relative overflow-hidden p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:p-5 ${tint.bg} ${stat.wide ? 'col-span-2' : ''}`;
+
               return stat.to ? (
-                <Link
-                  key={stat.label}
-                  to={stat.to}
-                  className="group rounded-xl border border-ink/8 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-terracotta/30 hover:shadow-lg sm:p-5"
-                >
-                  {content}
-                  <span className="mt-4 block text-xs font-semibold text-terracotta-dark opacity-0 transition group-hover:opacity-100">
-                    View details →
-                  </span>
+                <Link key={stat.label} to={stat.to} className={frame}>
+                  <Mandala
+                    className={`pointer-events-none absolute -bottom-8 -right-8 h-24 w-24 opacity-25 ${tint.text}`}
+                  />
+                  <div className="relative">
+                    {content}
+                    <span className="mt-4 block text-xs font-semibold text-terracotta-dark opacity-0 transition group-hover:opacity-100">
+                      View details →
+                    </span>
+                  </div>
                 </Link>
               ) : (
-                <div key={stat.label} className="rounded-xl border border-ink/8 bg-white p-4 shadow-sm sm:p-5">
-                  {content}
+                <div key={stat.label} className={frame}>
+                  <Mandala
+                    className={`pointer-events-none absolute -bottom-8 -right-8 h-24 w-24 opacity-25 ${tint.text}`}
+                  />
+                  <div className="relative">{content}</div>
                 </div>
               );
             })}
           </section>
 
           <section className="mb-8 grid gap-6 lg:grid-cols-[1.4fr_0.8fr]">
-            <div className="rounded-xl border border-ink/8 bg-white p-5 shadow-sm sm:p-6">
+            <div className="heritage-panel p-5 sm:p-6">
               <div className="mb-5 flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-terracotta-dark">Keep things moving</p>
+                  <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-terracotta-dark">
+                    <Paisley className="h-4 w-3.5 text-gold" />
+                    Keep things moving
+                  </p>
                   <h2 className="mt-1 text-xl font-semibold text-ink">Studio shortcuts</h2>
                 </div>
-                <span className="hidden text-2xl text-saffron sm:block" aria-hidden="true">✦</span>
+                <FloralSprig className="hidden h-10 w-10 text-moss/60 sm:block" />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 {quickActions.map((action) => (
@@ -219,38 +251,45 @@ const ArtisanDashboard = () => {
               </div>
             </div>
 
-            <div className="rounded-xl bg-gradient-to-br from-indigo to-indigo-dark p-5 text-white shadow-lg shadow-indigo/15 sm:p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/65">Your shop at a glance</p>
-              <h2 className="mt-2 text-xl font-semibold text-white">Small steps, lasting craft.</h2>
-              <div className="mt-6 space-y-4">
-                <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-3">
-                  <span className="text-sm text-white/75">Active listings</span>
-                  <span className="font-semibold">{stats.activeProducts} <span className="text-white/60">/ {stats.totalProducts}</span></span>
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-forest to-forest-dark p-5 text-white shadow-lg shadow-forest/20 sm:p-6">
+              <div aria-hidden="true" className="heritage-blockprint pointer-events-none absolute inset-0" />
+              <Mandala className="pointer-events-none absolute -bottom-14 -right-14 h-48 w-48 text-gold/25" />
+              <div className="relative">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-linen/80">Your shop at a glance</p>
+                <h2 className="mt-2 text-xl font-semibold text-white">Small steps, lasting craft.</h2>
+                <div className="mt-6 space-y-4">
+                  <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-3">
+                    <span className="text-sm text-white/75">Active listings</span>
+                    <span className="font-semibold">{stats.activeProducts} <span className="text-white/60">/ {stats.totalProducts}</span></span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-3">
+                    <span className="text-sm text-white/75">Customer rating</span>
+                    <span className="font-semibold">{stats.averageRating > 0 ? `${Number(stats.averageRating).toFixed(1)} ★` : 'Not rated yet'}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-sm text-white/75">Inventory alerts</span>
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${stats.lowStockProducts ? 'bg-saffron text-ink' : 'bg-white/15 text-white'}`}>
+                      {stats.lowStockProducts ? `${stats.lowStockProducts} to review` : 'All in good shape'}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-3">
-                  <span className="text-sm text-white/75">Customer rating</span>
-                  <span className="font-semibold">{stats.averageRating > 0 ? `${Number(stats.averageRating).toFixed(1)} ★` : 'Not rated yet'}</span>
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-sm text-white/75">Inventory alerts</span>
-                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${stats.lowStockProducts ? 'bg-saffron text-ink' : 'bg-white/15 text-white'}`}>
-                    {stats.lowStockProducts ? `${stats.lowStockProducts} to review` : 'All in good shape'}
-                  </span>
-                </div>
+                {stats.lowStockProducts > 0 && (
+                  <Link to="/artisan/products" className="mt-6 inline-flex text-sm font-semibold text-saffron hover:text-white">
+                    Review low-stock items →
+                  </Link>
+                )}
               </div>
-              {stats.lowStockProducts > 0 && (
-                <Link to="/artisan/products" className="mt-6 inline-flex text-sm font-semibold text-saffron hover:text-white">
-                  Review low-stock items →
-                </Link>
-              )}
             </div>
           </section>
 
           <section className="mb-8 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
-            <div className="rounded-xl border border-ink/8 bg-white p-5 shadow-sm sm:p-6">
+            <div className="heritage-panel p-5 sm:p-6">
               <div className="mb-5 flex items-end justify-between gap-4">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-terracotta-dark">Customer activity</p>
+                  <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-terracotta-dark">
+                    <Paisley className="h-4 w-3.5 text-gold" />
+                    Customer activity
+                  </p>
                   <h2 className="mt-1 text-xl font-semibold text-ink">Recent orders</h2>
                 </div>
                 <Link to="/artisan/orders" className="shrink-0 text-sm font-semibold text-terracotta-dark hover:underline">
@@ -265,7 +304,7 @@ const ArtisanDashboard = () => {
                     const firstItem = order.items?.[0];
                     return (
                       <div key={order._id} className="flex items-center gap-3 py-4 first:pt-0 last:pb-0 sm:gap-4">
-                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-parchment">
+                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-gold/30 bg-parchment">
                           <ProductImage
                             src={firstItem?.product?.images?.[0]}
                             alt={firstItem?.product?.name || 'Handcrafted item'}
@@ -289,9 +328,12 @@ const ArtisanDashboard = () => {
               )}
             </div>
 
-            <div className="rounded-xl border border-ink/8 bg-white p-5 shadow-sm sm:p-6">
+            <div className="heritage-panel p-5 sm:p-6">
               <div className="mb-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-terracotta-dark">Customer favourites</p>
+                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-terracotta-dark">
+                  <Paisley className="h-4 w-3.5 text-gold" />
+                  Customer favourites
+                </p>
                 <h2 className="mt-1 text-xl font-semibold text-ink">Top products</h2>
               </div>
               {!stats.topSelling?.length ? (
@@ -302,9 +344,9 @@ const ArtisanDashboard = () => {
                     <Link
                       key={row.product._id}
                       to={`/artisan/products/${row.product._id}/edit`}
-                      className="group flex items-center gap-3 rounded-lg bg-cream/70 p-3 transition hover:bg-terracotta-soft/50"
+                      className="group flex items-center gap-3 rounded-lg border border-ink/8 bg-cream/70 p-3 transition hover:bg-terracotta-soft/50"
                     >
-                      <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-parchment">
+                      <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-gold/30 bg-parchment">
                         <ProductImage
                           src={row.product.images?.[0]}
                           alt={row.product.name}

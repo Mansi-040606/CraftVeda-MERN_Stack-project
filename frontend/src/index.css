@@ -38,6 +38,14 @@
   --color-clay-red: #A63A32;
   --color-clay-red-soft: #F7E4E2;
 
+  /* heritage accents (artisan studio) */
+  --color-forest: #1E4630;
+  --color-forest-dark: #14301F;
+  --color-forest-soft: #E4EFE5;
+  --color-gold: #C08A2E;
+  --color-gold-dark: #8A6206;
+  --color-gold-soft: #F7EEDC;
+
   /* legacy aliases kept so older screens stay in the new palette */
   --color-primary: #B4553C;
   --color-primary-dark: #93402A;
@@ -169,6 +177,62 @@ body {
   flex: 1;
   background: linear-gradient(90deg, transparent, var(--color-ink-faint), transparent);
   opacity: 0.5;
+}
+
+/* --- artisan heritage decor ---------------------------------------------- */
+
+/* Faint tiled rangoli medallions + corner diamonds on the studio background. */
+.heritage-page-pattern {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170' viewBox='0 0 170 170'%3E%3Cg fill='none' stroke='%23B4553C' stroke-opacity='0.075' stroke-width='1.2'%3E%3Ccircle cx='85' cy='85' r='34'/%3E%3Ccircle cx='85' cy='85' r='22' stroke-dasharray='3 5'/%3E%3Cpath d='M85 51c7 12 7 22 0 34-7-12-7-22 0-34z'/%3E%3Cpath d='M85 119c-7-12-7-22 0-34 7 12 7 22 0 34z'/%3E%3Cpath d='M51 85c12 7 22 7 34 0-12-7-22-7-34 0z'/%3E%3Cpath d='M119 85c-12-7-22-7-34 0 12 7 22 7 34 0z'/%3E%3Ccircle cx='85' cy='85' r='4'/%3E%3Ccircle cx='0' cy='0' r='14'/%3E%3Ccircle cx='170' cy='0' r='14'/%3E%3Ccircle cx='0' cy='170' r='14'/%3E%3Ccircle cx='170' cy='170' r='14'/%3E%3Cpath d='M4 4l9 9M166 4l-9 9M4 166l9-9M166 166l-9-9'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 170px 170px;
+  background-repeat: repeat;
+}
+
+/* Block-print four-petal buta tile for the forest-green artisan surfaces. */
+.heritage-blockprint {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cg fill='%23C08A2E' fill-opacity='0.16'%3E%3Cpath d='M22 6c3.2 5 3.2 9.6 0 14.6C18.8 15.6 18.8 11 22 6z'/%3E%3Cpath d='M22 38c-3.2-5-3.2-9.6 0-14.6 3.2 5 3.2 9.6 0 14.6z'/%3E%3Cpath d='M6 22c5-3.2 9.6-3.2 14.6 0-5 3.2-9.6 3.2-14.6 0z'/%3E%3Cpath d='M38 22c-5 3.2-9.6 3.2-14.6 0 5-3.2 9.6-3.2 14.6 0z'/%3E%3Ccircle cx='22' cy='22' r='2.4'/%3E%3Ccircle cx='0' cy='0' r='2'/%3E%3Ccircle cx='44' cy='0' r='2'/%3E%3Ccircle cx='0' cy='44' r='2'/%3E%3Ccircle cx='44' cy='44' r='2'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 44px 44px;
+  background-repeat: repeat;
+}
+
+/* Cards and panels: cream paper, hairline ink border, tri-colour heritage rule.
+   Kept in the components layer so Tailwind utilities (bg-*, hover:shadow-*)
+   can still override the defaults. */
+@layer components {
+  .heritage-panel {
+    position: relative;
+    background-color: #fff;
+    border: 1px solid rgba(43, 26, 18, 0.1);
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(43, 26, 18, 0.05);
+  }
+  .heritage-panel::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    border-radius: 16px 16px 0 0;
+    background: linear-gradient(
+      90deg,
+      var(--color-terracotta) 0%,
+      var(--color-gold) 50%,
+      var(--color-forest) 100%
+    );
+    opacity: 0.8;
+  }
+}
+
+/* Inner gold hairline used on banners and feature cards. */
+.ornament-frame {
+  position: relative;
+}
+.ornament-frame::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(192, 138, 46, 0.55);
+  border-radius: 11px;
+  pointer-events: none;
 }
 
 /* --- reduced motion ------------------------------------------------------ */
