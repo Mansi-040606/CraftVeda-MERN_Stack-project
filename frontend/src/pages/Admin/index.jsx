@@ -37,24 +37,36 @@ function Admin() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async (background = false) => {
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       // QUERY: main — dashboard totals (users/orders/products/revenue) plus recent orders and top products.
       const res = await adminApi.stats();
       setStats(res.data.stats);
+      setError(null);
     } catch (err) {
       const message = errMsg(err, 'Failed to load stats');
       setError(message);
-      toast.error(message);
+      if (!background) toast.error(message);
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
+    const refreshVisibleDashboard = () => {
+      if (document.visibilityState === 'visible') load(true);
+    };
+    const intervalId = window.setInterval(refreshVisibleDashboard, 30000);
+    window.addEventListener('focus', refreshVisibleDashboard);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', refreshVisibleDashboard);
+    };
   }, [load]);
 
   const cards = stats
@@ -83,7 +95,7 @@ function Admin() {
   return (
     <AdminShell title="Admin Dashboard">
       {loading && <Loading />}
-      {!loading && error && (
+      {!loading && error && !stats && (
         <div>
           <ErrorState message={error} />
           <div className="text-center mt-4">
@@ -93,7 +105,12 @@ function Admin() {
           </div>
         </div>
       )}
-      {!loading && !error && stats && (
+      {!loading && error && stats && (
+        <p role="alert" className="mb-4 text-sm text-red-700">
+          Could not refresh dashboard data: {error}
+        </p>
+      )}
+      {!loading && stats && (
         <>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
             {cards.map((stat, index) => {

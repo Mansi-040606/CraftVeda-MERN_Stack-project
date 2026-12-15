@@ -37,8 +37,9 @@ router.get('/stats', protect, adminOnly, catchAsync(async (req, res) => {
     // QUERY: total orders.
     Order.countDocuments(),
 
-    // QUERY: total artisan profiles.
-    Artisan.countDocuments(),
+    // QUERY: count profiles belonging to users shown in the public artisan directory.
+    User.distinct('_id', { role: 'ARTISAN' })
+      .then((artisanUserIds) => Artisan.countDocuments({ user: { $in: artisanUserIds } })),
 
     // QUERY: sum completed donation amounts.
     Donation.aggregate([{ $match: { paymentStatus: 'completed' } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
