@@ -69,12 +69,26 @@ function Artisans() {
   return (
     <div className="min-h-screen bg-cream py-8">
       <div className="max-w-7xl mx-auto px-4">
-        <div className="text-center mb-12">
-          <h1 className="text-3xl font-bold text-ink mb-4">Our Artisans</h1>
-          <p className="text-terracotta-dark max-w-2xl mx-auto">
+        <div className="relative mb-12 text-center">
+          <div className="absolute right-0 top-0 hidden md:block">
+            <Link
+              to="/become-artisan"
+              className="inline-flex items-center rounded-sm bg-terracotta px-5 py-3 font-semibold text-white transition hover:bg-terracotta-dark"
+            >
+              Apply as an Artisan
+            </Link>
+          </div>
+          <h1 className="mb-4 text-3xl font-bold text-ink">Our Artisans</h1>
+          <p className="mx-auto max-w-2xl text-terracotta-dark">
             Meet the master craftspeople who preserve India&apos;s rich artistic heritage.
             Each artisan brings generations of expertise and passion to their craft.
           </p>
+          <Link
+            to="/become-artisan"
+            className="mt-5 inline-flex items-center rounded-sm bg-terracotta px-5 py-3 font-semibold text-white transition hover:bg-terracotta-dark md:hidden"
+          >
+            Apply as an Artisan
+          </Link>
         </div>
 
         <div className="flex flex-col md:flex-row gap-8 mb-8">
